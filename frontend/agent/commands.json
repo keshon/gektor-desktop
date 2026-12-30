@@ -1,0 +1,158 @@
+[
+  [
+    "/help",
+    "Open this help"
+  ],
+  [
+    "/sessions",
+    "Browse saved sessions"
+  ],
+  [
+    "/workflows",
+    "Open workflow canvas"
+  ],
+  [
+    "/mcp",
+    "Manage MCP servers"
+  ],
+  [
+    "/processes",
+    "Inspect and stop managed background processes"
+  ],
+  [
+    "/new",
+    "Start a fresh task; omit task for an empty session"
+  ],
+  [
+    "/mode",
+    "Preview changes or execute them"
+  ],
+  [
+    "/max-steps",
+    "Step budget (0 = no limit)"
+  ],
+  [
+    "/steering",
+    "Let new input withhold unstarted tools"
+  ],
+  [
+    "/details",
+    "Cycle collapsed, expanded and hidden thinking"
+  ],
+  [
+    "/sys",
+    "Toggle SYS messages"
+  ],
+  [
+    "/labels",
+    "Toggle labels"
+  ],
+  [
+    "/latest",
+    "Jump to latest"
+  ],
+  [
+    "/stop",
+    "Stop the running task"
+  ],
+  [
+    "/rename",
+    "Rename the current session"
+  ],
+  [
+    "/delete",
+    "Delete the current session"
+  ],
+  [
+    "/permissions",
+    "Show permission policy"
+  ],
+  [
+    "/model",
+    "Show model and backend"
+  ],
+  [
+    "/context",
+    "Show context usage"
+  ],
+  [
+    "/usage",
+    "Show session usage and budget"
+  ],
+  [
+    "/spend",
+    "Configure an API spend account and USD limit"
+  ],
+  [
+    "/spend-sync",
+    "Open API spend (alias for /spend)"
+  ],
+  [
+    "/budget",
+    "Set the session token budget"
+  ],
+  [
+    "/run",
+    "Show run stats"
+  ],
+  [
+    "/activity",
+    "Show run activity"
+  ],
+  [
+    "/about",
+    "About"
+  ],
+  [
+    "/memory",
+    "Browse, search, or save global memory"
+  ],
+  [
+    "/history",
+    "Search saved sessions"
+  ],
+  [
+    "/theme",
+    "Switch theme"
+  ],
+  [
+    "/settings",
+    "Open settings"
+  ],
+  [
+    "/profile",
+    "Switch launch profiles"
+  ],
+  [
+    "/tools",
+    "Inspect toolsets and executable preferences"
+  ],
+  [
+    "/status",
+    "Show current run facts"
+  ],
+  [
+    "/retry",
+    "Retry the last failed turn"
+  ],
+  [
+    "/compact",
+    "Shrink this session's history"
+  ],
+  [
+    "/quit",
+    "Quit"
+  ],
+  [
+    "/paste-image",
+    "Attach an image from the clipboard"
+  ],
+  [
+    "/detach",
+    "Remove a draft image by number"
+  ],
+  [
+    "/reference",
+    "Show or grant read-only reference folders"
+  ]
+]

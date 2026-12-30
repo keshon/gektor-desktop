@@ -1,0 +1,131 @@
+/* Port rhythm stays constant across zoom levels so cable anchors never jump. */
+.studio{
+ --ink:var(--ggarry-text-default);
+ --line:color-mix(in oklab,var(--ggarry-border-control) 28%,var(--surface));
+ --link:var(--ggarry-bg-accent);
+ --wash:color-mix(in oklab,var(--ink) 5%,var(--surface));
+ --cord:color-mix(in oklab,var(--link) 58%,var(--surface));
+}
+.studio .ice-task{
+ width:190px;border:2px solid var(--line);border-radius:11px;
+ box-shadow:0 2px 6px color-mix(in srgb,var(--ink) 9%,transparent);
+ transition:border-color .15s,box-shadow .15s;
+}
+.studio .ice-head{
+ display:flex;align-items:center;gap:7px;padding:0 9px;height:40px;
+ background:var(--wash);border-radius:9px 9px 0 0;border-bottom:1px solid var(--line);
+}
+.studio .ice-head strong{font:600 13px/18px var(--ggarry-font-family-sans);letter-spacing:-.012em}
+.studio .ice-head small{
+ margin-left:auto;display:inline-flex;align-items:center;white-space:nowrap;flex:none;
+ padding:1px 5px;border:var(--rule);border-radius:5px;background:var(--surface);
+ font:500 10px/14px var(--ggarry-font-family-mono);
+}
+.ice-symbol{
+ display:grid;place-items:center;flex:none;width:23px;height:23px;
+ background:var(--ggarry-interaction-selected);border-radius:7px;color:var(--ggarry-text-accent)
+}
+.ice-symbol [data-icon]{width:15px;height:15px}
+.studio .ice-fields{
+ padding:0;border-radius:0 0 9px 9px;
+ background:repeating-linear-gradient(transparent 0 23px,color-mix(in oklab,var(--line) 63%,transparent) 23px 24px);
+}
+.studio .ice-port{
+ font:11px/24px var(--ggarry-font-family-mono);padding-inline:10px;
+ color:var(--ggarry-text-muted);transition:color .14s,background .14s;
+}
+.studio .ice-port[data-linked=true]{color:color-mix(in oklab,var(--ink) 70%,var(--muted))}
+.studio .ice-port:hover{color:var(--ggarry-text-accent);background:var(--ggarry-interaction-selected)}
+.studio .ice-port .react-flow__handle{
+ width:10px;height:10px;border:2px solid var(--ggarry-text-muted);border-radius:50%;
+ transition:background .15s,border-color .15s;box-shadow:0 0 0 1px var(--surface)
+}
+.studio .ice-port .react-flow__handle::before{content:'';position:absolute;inset:-6px}
+.studio .ice-port[data-linked=true] .react-flow__handle{border-color:var(--link)}
+.studio .ice-port[data-field=after] .react-flow__handle{border-radius:3px}
+.studio .ice-port[data-field=when] .react-flow__handle{border-radius:3px 6px 6px 3px}
+.studio .ice-port .react-flow__handle:is(:hover,.connectingfrom,.connectingto){background:var(--link);border-color:var(--link)}
+.studio .ice-task:hover,.studio .selected .ice-task,.studio .ice-task[data-status=Running]{border-color:var(--link);box-shadow:0 0 0 3px var(--ggarry-interaction-selected),var(--ggarry-shadow-sm)}
+.studio .ice-task[data-status=Done]{border-color:var(--ggarry-text-success)}
+.studio .ice-task[data-status=Failed]{border-color:var(--ggarry-text-danger)}
+.studio .react-flow__edge .cable{stroke:var(--cord);stroke-width:2;stroke-linecap:round;fill:none}
+.studio .react-flow__edge .cable.order{stroke:var(--ggarry-border-control);stroke-dasharray:4 6}
+.studio .react-flow__edge .cable.condition{stroke:var(--cord);stroke-dasharray:9 4}
+.studio .react-flow__edge:is(:hover,.selected) .cable{stroke:var(--link);stroke-width:2.8}
+.studio .react-flow__edge{transition:opacity .15s}
+.current-flow{stroke:var(--link);stroke-linecap:round;stroke-width:3;stroke-dasharray:10 60;animation:travel 2.6s linear infinite}
+@keyframes travel{to{stroke-dashoffset:-70}}
+.studio .traversed .current-flow{stroke:var(--ggarry-text-success)}
+.studio .unrelated .current-flow{display:none}
+.studio .ice-note{background:var(--ggarry-bg-subtle);color:var(--ink)}
+@media(prefers-reduced-motion:reduce){
+ .studio .current-flow,.studio .react-flow__edge.animated path{animation:none}
+ .studio .ice-task,.studio .react-flow__edge,.studio .ice-port{transition:none}
+}
+
+.studio .ice-port .react-flow__handle-left {left:-1px}
+.studio .ice-port .react-flow__handle-right {right:-1px}
+.studio .react-flow__connection-path {stroke:var(--link);stroke-width:2}
+.studio .react-flow__handle.valid {background:var(--link);box-shadow:0 0 0 5px var(--ggarry-interaction-selected)}
+.studio .graph-area .react-flow__minimap {opacity:.78;transition:opacity .15s}
+.studio .graph-area .react-flow__minimap:hover {opacity:1}
+
+.studio .ice-task[data-status] .ice-head small{
+  width:9px;height:9px;padding:0;overflow:hidden;font-size:0;line-height:0;
+  background:var(--ggarry-border-control);border:none;border-radius:50%;
+}
+.studio .ice-task[data-status=Running] .ice-head small{background:var(--link);box-shadow:0 0 0 4px var(--ggarry-interaction-selected)}
+.studio .ice-task[data-status=Done] .ice-head small{background:var(--ggarry-text-success)}
+.studio .ice-task[data-status=Failed] .ice-head small{background:var(--ggarry-text-danger)}
+
+.studio .react-flow__minimap{
+ --xy-minimap-background-color:var(--surface);
+ --xy-minimap-mask-background-color:color-mix(in srgb,var(--ggarry-bg-canvas) 66%,transparent);
+}
+
+.studio[data-overview=true] .current-flow {display:none}
+.studio[data-overview=true] .react-flow__edge .cable {stroke-width:2.6}
+.studio[data-far=true] .react-flow__edge .cable {stroke-width:3.5}
+
+.branch-jumps{
+ position:absolute;bottom:72px;left:16px;display:flex;gap:2px;
+ background:var(--surface);padding:4px;border:var(--rule);
+ border-radius:11px;box-shadow:var(--ggarry-shadow-sm)
+}
+.branch-jumps button{font-size:12px}
+.studio[data-dragging=true] .current-flow{animation-play-state:paused}
+
+.studio[data-overview=true] .ice-fields {background:none}
+.studio[data-overview=true] .ice-port[data-linked=false] .react-flow__handle:not(:hover) {opacity:.18}
+.studio[data-overview=true] .ice-task:hover .ice-port .react-flow__handle {opacity:1}
+
+.studio .fold-card{height:88px;border-radius:12px;background:var(--surface);border:2px solid var(--line);box-shadow:0 4px var(--surface),0 6px var(--line),var(--ggarry-shadow-sm)}
+.fold-card button,.mapping-row>button:first-child,.wire-ends button,.collapse-group{cursor:pointer;color:inherit;background:transparent;border:0;text-align:start;font:inherit}
+.fold-card button{display:flex;align-items:center;width:100%;gap:8px;padding:12px;background:var(--wash);border-radius:10px 10px 0 0}
+.fold-card small{margin-left:auto}
+.fold-card>div:not(.react-flow__handle){padding:9px 14px;color:var(--muted);font-size:13px}
+.collapse-group{display:none;width:23px;height:23px;align-items:center;justify-content:center}
+.ice-head:has(.collapse-group):hover .ice-symbol{display:none}
+.ice-head:hover .collapse-group{display:flex}
+.studio :is(.dim-step .ice-task,.ice-task[data-status=Skipped]):not(:hover) :is(.face>[data-icon],.ice-head>*,.face strong,.ice-fields .ice-port>span){opacity:.58}
+.studio .focused-step .ice-task{border-color:var(--link);box-shadow:0 0 0 4px var(--ggarry-interaction-selected)}
+.studio .react-flow__edge.lit-wire .cable,.studio .react-flow__edge.incident .cable{stroke:var(--link)}
+.studio .react-flow__edge.lit-wire .cable{stroke-width:4}
+.studio .ice-task .ice-port[data-lit=true]{background:var(--ggarry-interaction-selected);color:var(--ggarry-text-accent)}
+.step-meta,.mapping-row,.wire-ends button{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.mapping-row{margin-top:4px;padding-right:4px;border-radius:8px}
+.mapping-row>button:first-child{flex:1;display:grid;gap:3px;padding:7px;min-width:0}
+.mapping-row code,.wire-ends code{font-size:12px;color:var(--muted)}
+.mapping-row:is(:hover,:focus-within),.wire-ends button:hover{background:var(--ggarry-interaction-selected)}
+.wire-ends button{width:100%;padding:10px;border-radius:8px;background:var(--ggarry-bg-subtle);margin-bottom:5px}
+.map-add summary{color:var(--ggarry-text-accent);padding:8px;cursor:pointer}
+.map-add label{margin-bottom:10px}
+.graph-inspector .wf-heading strong{min-width:0;overflow-wrap:anywhere}
+
+.mapping-row[data-lit=true]{background:var(--ggarry-interaction-selected);color:var(--ggarry-text-accent)}
+.studio .ice-task .ice-port[data-lit=true] .react-flow__handle{background:var(--link);box-shadow:0 0 0 4px var(--ggarry-interaction-selected)}
+.studio .react-flow__node{transition:opacity .15s}
+@media(prefers-reduced-motion:reduce){.studio .react-flow__node{transition:none}}
+
+.studio .ice-fields>div:first-child>.ice-port:last-child{border-end-start-radius:9px}
+.studio .ice-fields>div:last-child>.ice-port:last-child{border-end-end-radius:9px}

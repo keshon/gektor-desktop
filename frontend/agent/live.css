@@ -1,0 +1,24 @@
+.live .welcome {display:grid;justify-items:center;gap:14px;padding-top:20vh;overflow-wrap:anywhere}
+.live .welcome h2 {font-size:21px}
+.live .raw,.live [role=alert] {white-space:pre-wrap;overflow-wrap:anywhere}
+.live [role=alert] {max-height:30vh;overflow:auto;color:var(--ggarry-text-danger)}
+.runline {display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:12px}
+.preview-tag {position:fixed;bottom:8px;left:8px;background:#282c33;color:white;padding:6px 12px;border-radius:8px;z-index:100}
+
+
+.operator {width:min(640px,92vw);max-height:84dvh;padding:0 20px;border:var(--rule);border-radius:14px;color:inherit;background:var(--ggarry-bg-surface);box-shadow:var(--ggarry-shadow-popover)}
+.operator::backdrop {background:rgb(18 28 44 / .22)}
+.operator-body {overflow:auto;max-height:calc(84dvh - 72px);padding:16px 3px 20px;font-size:13px;overflow-wrap:anywhere}
+.operator-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.operator-actions > :not(button) {flex:1;min-width:120px}
+.operator :is(small,dt,th) {font-size:12px;color:var(--ggarry-text-muted)}
+.operator dl {display:grid;grid-template-columns:130px 1fr;gap:10px}
+.operator dd {margin:0}
+.operator pre,.operator-row {display:grid;gap:6px;border:0;border-radius:8px;text-align:left;background:var(--ggarry-bg-subtle);color:inherit;padding:12px;min-width:0;width:100%;font:inherit}
+.operator pre,.operator code {font:12px/1.6 var(--ggarry-font-family-mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto}
+.operator summary,button.operator-row {cursor:pointer}
+.operator table {width:100%;border-collapse:collapse;table-layout:fixed}
+.operator td,.operator th {text-align:left;padding:7px;border-bottom:var(--rule)}
+.operator th:first-child {width:88px}
+.operator th:nth-child(2) {width:32%}
+.operator .file-review {display:flex;gap:8px;align-items:center;cursor:pointer}

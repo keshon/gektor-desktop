@@ -1,0 +1,312 @@
+// Package desktop connects the local agent window to GEKTOR.
+package desktop
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/keshon/gektor-desktop/internal/rpc"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+type Settings struct {
+	MaxSteps   *int     `json:"maxSteps"`
+	Review     bool     `json:"review"`
+	References []string `json:"references"`
+	Workspace  string   `json:"workspace"`
+	Plan       bool     `json:"plan"`
+	Locked     bool     `json:"locked"`
+}
+
+type Agent struct {
+	binary string
+	ask    string
+	flags  []string
+
+	// mu serializes workspace changes and run admission across Wails calls.
+	mu       sync.Mutex
+	settings Settings
+	client   *rpc.Client
+	busy     bool
+	closed   bool
+}
+
+func New(binary string, args []string) (*Agent, error) {
+	a := &Agent{binary: binary}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		key, value, assigned := strings.Cut(arg, "=")
+		switch key {
+		case "-workspace", "--workspace", "-read-reference", "--read-reference":
+			if !assigned && i+1 < len(args) {
+				i++
+				value = args[i]
+			}
+			if value == "" {
+				return nil, fmt.Errorf("missing path for %s", key)
+			}
+			if strings.HasSuffix(key, "read-reference") {
+				if !filepath.IsAbs(value) {
+					return nil, errors.New("reference path must be absolute")
+				}
+				a.settings.References = append(a.settings.References, value)
+				continue
+			}
+			path, err := filepath.Abs(value)
+			if err != nil {
+				return nil, err
+			}
+			a.settings.Workspace = path
+		case "-ask", "--ask":
+			if !assigned {
+				if i+1 >= len(args) {
+					return nil, errors.New("missing -ask rules")
+				}
+				i++
+				value = args[i]
+			}
+			a.ask = value
+		case "-plan", "--plan":
+			plan := true
+			if assigned {
+				parsed, err := strconv.ParseBool(value)
+				if err != nil {
+					return nil, fmt.Errorf("parse -plan: %w", err)
+				}
+				plan = parsed
+			}
+			a.settings.Locked = true
+			a.settings.Plan = plan
+			a.flags = append(a.flags, arg)
+		default:
+			a.flags = append(a.flags, arg)
+		}
+	}
+	return a, nil
+}
+
+// PickFile returns a workspace reference without loading file contents.
+func (a *Agent) PickFile() (string, error) {
+	a.mu.Lock()
+	workspace := a.settings.Workspace
+	a.mu.Unlock()
+	if workspace == "" {
+		return "", errors.New("open a workspace first")
+	}
+
+	dialog := application.Get().Dialog.OpenFile()
+	dialog.SetDirectory(workspace)
+	path, err := dialog.PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+	relative, err := filepath.Rel(workspace, path)
+	if err != nil || !filepath.IsLocal(relative) {
+		return "", errors.New("choose a file inside the workspace")
+	}
+	return filepath.ToSlash(relative), nil
+}
+
+// Reference adds a directory via the native picker or revokes a listed grant.
+func (a *Agent) Reference(remove string) (Settings, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.busy || a.closed || a.settings.Workspace == "" {
+		return Settings{}, errors.New("select an idle workspace first")
+	}
+	refs := slices.Clone(a.settings.References)
+	if remove == "" {
+		dialog := application.Get().Dialog.OpenFile()
+		dialog.SetTitle("Grant read-only reference access")
+		dialog.CanChooseDirectories(true)
+		dialog.CanChooseFiles(false)
+		path, err := dialog.PromptForSingleSelection()
+		if err != nil {
+			return Settings{}, err
+		}
+		if path == "" || slices.Contains(refs, path) {
+			return a.settings, nil
+		}
+		refs = append(refs, path)
+	} else {
+		refs = slices.DeleteFunc(refs, func(path string) bool { return path == remove })
+	}
+	if err := a.checkProcesses(); err != nil {
+		return Settings{}, err
+	}
+	a.disconnect()
+	a.settings.References = refs
+	return a.settings, nil
+}
+
+func (a *Agent) SetStepLimit(steps int) (Settings, error) {
+	if steps < 0 {
+		return Settings{}, errors.New("step limit must be non-negative")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.busy || a.closed {
+		return Settings{}, errors.New("finish the active run first")
+	}
+	if err := a.checkProcesses(); err != nil {
+		return Settings{}, err
+	}
+	a.disconnect()
+	a.settings.MaxSteps = &steps
+	return a.settings, nil
+}
+
+func (a *Agent) Configure(browse bool, plan, review *bool) (Settings, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.busy || a.closed {
+		return Settings{}, errors.New("agent unavailable during a run or shutdown")
+	}
+	next := a.settings
+	if browse {
+		dialog := application.Get().Dialog.OpenFile()
+		dialog.CanChooseDirectories(true)
+		dialog.CanChooseFiles(false)
+		path, err := dialog.PromptForSingleSelection()
+		if err != nil {
+			return Settings{}, err
+		}
+		if path != "" {
+			next.Workspace = path
+		}
+	}
+	if plan != nil && !next.Locked {
+		next.Plan = *plan
+	}
+	if review != nil {
+		next.Review = *review
+	}
+	if next.Workspace != a.settings.Workspace && a.settings.Workspace != "" {
+		next.References = nil
+	}
+	if next.Workspace != a.settings.Workspace || next.Plan != a.settings.Plan || next.Review != a.settings.Review {
+		if err := a.checkProcesses(); err != nil {
+			return Settings{}, err
+		}
+		a.disconnect()
+		a.settings = next
+	}
+	return next, nil
+}
+
+func (a *Agent) Request(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
+	running := false
+	switch method {
+	case "run", "session.resume", "session.fork":
+		running = true
+	case "process.list", "process.inspect", "process.stop", "permission.list", "permission.check", "agent.status", "tools.list", "memory.list", "input.list", "input.edit", "input.remove":
+	case "session.compact", "session.list", "session.open", "session.rename", "session.pin", "session.delete", "respond", "cancel", "input.submit", "input.steering":
+	default:
+		return nil, fmt.Errorf("unsupported method %q", method)
+	}
+
+	client, err := a.acquire(running)
+	if err != nil {
+		return nil, err
+	}
+	if running {
+		defer func() {
+			a.mu.Lock()
+			a.busy = false
+			a.mu.Unlock()
+		}()
+	}
+	return client.Call(ctx, method, params)
+}
+
+func (a *Agent) acquire(running bool) (*rpc.Client, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed || a.settings.Workspace == "" {
+		return nil, errors.New("open a workspace first")
+	}
+	if running && a.busy {
+		return nil, errors.New("already running")
+	}
+
+	if a.client != nil && a.client.Exited() {
+		a.disconnect()
+	}
+	if a.client == nil {
+		flags := slices.Clone(a.flags)
+		if a.settings.MaxSteps != nil {
+			flags = append(flags, "-max-steps", strconv.Itoa(*a.settings.MaxSteps))
+		}
+		rules := a.ask
+		if a.settings.Review {
+			rules = strings.TrimPrefix(rules+",patch_file=*,write_file=*,move_file=*", ",")
+		}
+		if rules != "" {
+			flags = append(flags, "-ask", rules)
+		}
+		for _, path := range a.settings.References {
+			flags = append(flags, "-read-reference", path)
+		}
+		if a.settings.Plan && !a.settings.Locked {
+			flags = append(flags, "-plan")
+		}
+		client, err := rpc.Start(a.binary, a.settings.Workspace, flags, func(event json.RawMessage) {
+			application.Get().Event.Emit("agent-event", event)
+		})
+		if err != nil {
+			return nil, err
+		}
+		a.client = client
+	}
+	if running {
+		a.busy = true
+	}
+	return a.client, nil
+}
+
+// Replacing the server also stops its children. Check before changing launch settings.
+func (a *Agent) checkProcesses() error {
+	if a.client == nil || a.client.Exited() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	raw, err := a.client.Call(ctx, "process.list", nil)
+	if err != nil {
+		return err
+	}
+	var rows []struct{ Exited bool }
+	err = json.Unmarshal(raw, &rows)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if !row.Exited {
+			return errors.New("stop background processes in /processes before changing launch settings")
+		}
+	}
+	return nil
+}
+
+func (a *Agent) disconnect() {
+	if a.client != nil {
+		a.client.Close()
+		a.client = nil
+	}
+}
+
+func (a *Agent) ServiceShutdown() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.closed = true
+	a.disconnect()
+	return nil
+}

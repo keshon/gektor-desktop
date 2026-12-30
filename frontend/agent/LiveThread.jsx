@@ -1,0 +1,166 @@
+import React,{useEffect,useRef,useState} from 'react'
+import Markdown from 'markdown-to-jsx'
+import {Review} from './Review'
+import {Badge,Button,Icon,Stack,StepGroup,Thinking,Thread,Turn,revealThreadTarget,trackHorizontalScroll} from '@ggary/react'
+import {Status,Timeline,Manage} from '../Navigation'
+import {Inspector} from './Inspector'
+import {Tool} from './History'
+import {Answer} from './Answer'
+
+function tool(row,id,running) {
+  let args
+  try { args=JSON.parse(row.args) } catch {}
+  const name=row.name || 'Tool result'
+  const path=args?.path || args?.command || args?.question || args?.query || args?.url || row.args || name
+  const unfinished=!('text' in row)
+  return {id,name,path:String(path),time:row.time,args:args?JSON.stringify(args,null,2):row.args||'',
+    output:row.text||'',pending:unfinished && running,error:row.failed?'Failed':unfinished && !running?'Stopped':undefined}
+}
+
+function conversation(rows,running) {
+  const turns=[],events=[],calls=[]
+  for(const [index,row] of rows.entries()){
+    const id='message-'+index
+    const user=row.role==='user'
+    if(user || !turns.length || turns.at(-1).user)
+      turns.push({id,user,time:row.time,parts:[]})
+    const part={...row,id}
+    if(row.role==='tool'){
+      part.call=tool(row,id,running)
+      calls.push(part.call)
+    }
+    turns.at(-1).parts.push(part)
+    if(row.role==='review'){
+      events.push({id,label:row.gate.tool||row.gate.kind,group:'Reviews',detail:row.gate.resource,kind:'review'})
+      continue
+    }
+    const label=part.call?.name || (user?'You':row.role==='reasoning'?'Thinking':'GEKTOR')
+    const detail=part.call?.path || row.text || ''
+    events.push({id,label,time:row.time,detail:detail.slice(0,100),search:row.text,
+      group:row.failed?'Errors':row.name?.includes('agent')?'Agents':'Messages',
+      kind:row.failed?'error':'message',preview:detail.slice(0,120)})
+  }
+  return {turns,events,calls}
+}
+
+const markdown = {
+  disableParsingRawHTML:true,
+  forceBlock:true,
+  wrapper:React.Fragment,
+  overrides:{
+    img:({alt})=><span>{alt}</span>,
+    a:({children,href})=><span title={href}>{children}</span>
+  }
+}
+
+function Response({parts,older,density,selected,inspect}) {
+  const blocks=[]
+  for (const part of parts) {
+    if(part.role==='review'){
+      blocks.push(<div key={part.id} id={part.id}><Review gate={part.gate} decision={part.decision}/></div>)
+    } else if(part.role==='assistant') {
+      blocks.push(<div key={part.id} id={part.id}><Answer>{part.streaming?<div className="raw">{part.text}</div>:<Markdown options={markdown}>{part.text}</Markdown>}</Answer></div>)
+    } else {
+      if(!Array.isArray(blocks.at(-1))) blocks.push([])
+      blocks.at(-1).push(part)
+    }
+  }
+  return <Stack>{blocks.map((block,i)=>{
+    if(!Array.isArray(block)) return block
+    const trace=block.map(p=>p.call?
+      <Tool key={p.id} call={p.call} inspect={inspect} selected={selected}/>:
+      <div id={p.id} key={p.id}><Thinking streaming={p.streaming}>{p.text}</Thinking></div>)
+    const tools=block.filter(p=>p.call)
+    if(!older || !tools.length) return <div key={i} data-gg-trace=""><Stack gap="none">{trace}</Stack></div>
+    const failed=tools.filter(p=>p.call.error).length
+    return <StepGroup key={i+density} title="Tool calls" open={density==='Detailed'||(density==='Standard'&&!!failed)}
+      status={<><small>{tools.length} {tools.length===1?'call':'calls'}</small><Badge tone={failed?'error':'ok'}>{failed?failed+' failed':'Completed'}</Badge></>}>
+      {trace}
+    </StepGroup>
+  })}</Stack>
+}
+
+export function LiveThread({rows,title,workspace,browse,composer,gate,control,busy,current,manage,fork,branch,workflow}) {
+  const [density,setDensity]=useState('Standard')
+  const [panel,show]=useState(null)
+  const [width,resize]=useState(window.innerWidth)
+  const narrow=width<=1220
+  const drawer=useRef(null),origin=useRef(null),toggle=useRef(null)
+  const {turns,events,calls}=conversation(rows,busy)
+  const selected=calls.find(c=>c.id===panel)
+  if(gate) events.push({id:'review',label:gate.kind,group:'Reviews',detail:gate.prompt,kind:'review'})
+  useEffect(()=>{
+    const size=()=>resize(window.innerWidth)
+    window.addEventListener('resize',size)
+    const off=trackHorizontalScroll(document.getElementById('root'),'[data-gg-scroll="x"],[data-gg-attachments],pre,[data-scope="prose"] table')
+    return ()=>{window.removeEventListener('resize',size);off?.()}
+  },[])
+  useEffect(()=>{
+    if(narrow && panel && !drawer.current.open) drawer.current.showModal()
+    if(!panel) drawer.current?.close()
+  },[panel,narrow])
+  useEffect(()=>{if(workflow || !rows.length) show(null)},[workflow,rows.length])
+  function close(){
+    show(null)
+    requestAnimationFrame(()=>origin.current?.focus({preventScroll:true}))
+  }
+  function inspect(call,button){
+    origin.current=button
+    if(call) show(call.id)
+    else close()
+  }
+  function jump({id}){
+    const target=document.getElementById(id)
+    if(!target) return
+    const group=target.closest('details')
+    if(group) group.open=true
+    return revealThreadTarget(target)
+  }
+  const inspector=panel && <>
+    <div className="drawer-title"><h2>Tool inspector</h2><Button size="sm" emphasis="minimal" iconOnly aria-label="Close inspector" onClick={close}><Icon name="close"/></Button></div>
+    <Inspector calls={calls} title="Session" call={selected} select={c=>show(c?.id||'list')} locate={c=>{close();requestAnimationFrame(()=>jump(c))}}/>
+  </>
+  return <>
+    <header>
+      <h1>{title}</h1>
+      <Manage row={current||{title}} actions={[
+        ...(current?[
+          {value:'rename',label:'Rename',disabled:busy},
+          {value:'pin',label:current.pinned?'Unpin':'Pin',disabled:busy},
+          {value:'fork',label:fork?'Cancel fork':'Fork session',disabled:busy}]:[]),
+        {value:'folder',label:'Switch workspace',disabled:busy},
+        ...(current?[{type:'separator'},{value:'delete',label:'Delete',destructive:true,disabled:busy}]:[])
+      ]} manage={row=>{
+        if(busy)return
+        if(row.action==='fork')branch(!fork)
+        else if(row.action==='folder')browse()
+        else manage(row)
+      }}/>
+      <Status pending={gate && gate.kind!=='ask_user'} onClick={()=>jump({id:'review'})}/>
+      <div className="header-actions" data-gg-compact="">
+        <Timeline {...{events,jump,density,setDensity}} compact={width<940}/>
+        <Button size="sm" emphasis="minimal" iconOnly={width<940} ref={toggle} aria-label="Tool inspector" aria-controls="details" aria-expanded={!!panel}
+          title={panel?'Hide tool inspector':'Show tool inspector'} onClick={()=>{origin.current=toggle.current;show(panel?null:'list')}}>
+          <Icon name="sidebar"/>{width>=940 && 'Inspector'}
+        </Button>
+      </div>
+    </header>
+    <main data-gg-scroll="" onKeyDown={e=>{if(e.key==='Escape'&&panel)close()}}>
+      <Thread label="GEKTOR conversation" markers={events} onMarkerSelect={jump} jumpTarget={gate?'review':undefined} jumpLabel={gate?'Review':'Latest'} composer={composer}>
+        <article>{!rows.length?<div className="welcome">
+          <img src="./gektor.png" width="56" alt=""/>
+          <h2>{workspace?'What shall we work on?':'Choose a workspace'}</h2>
+          {workspace?<small>{workspace}</small>:<Button disabled={busy} onClick={browse}>Open folder</Button>}
+        </div>:<Stack gap="loose">
+          {turns.map((t,i)=>t.user?<div key={t.id} id={t.id}><Turn from="user" who="You" time={t.time}><div className="raw">{t.parts[0].text}</div></Turn></div>:
+            <div className={i<turns.length-1?'past':undefined} key={t.id}><Turn who="GEKTOR" time={t.time} streaming={t.parts.at(-1).streaming}>
+              <Response parts={t.parts} older={i<turns.length-1} {...{density,selected,inspect}}/>
+            </Turn></div>)}
+          {gate && <div id="review"><Review gate={gate} control={control}/></div>}
+        </Stack>}</article>
+      </Thread>
+    </main>
+    {narrow?<dialog id="details" ref={drawer} aria-label="Tool inspector" data-gg-scroll="" onCancel={close}>{inspector}</dialog>:
+      <aside id="details" aria-label="Tool inspector" data-gg-scroll="" hidden={!panel}>{inspector}</aside>}
+  </>
+}

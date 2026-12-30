@@ -1,0 +1,127 @@
+import React,{useEffect,useRef,useState} from 'react'
+import {Attachment,Button,Composer,ComposerSuggestions,ComposerToolbar,Icon,SegmentedControl} from '@ggary/react'
+import {SessionInfo} from './SessionInfo'
+
+export function LiveDock({settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
+  const {workspace='',plan,locked}=settings
+  const root=useRef(null)
+  const [details,show]=useState(false)
+  const [queue,queueDrafts]=useState([])
+  const [files,attach]=useState([])
+  const asking=gate?.kind==='ask_user'
+  const reviewing=gate && !asking
+  const value=asking?reply:text
+  const update=asking?answer:draft
+  const focus=()=>root.current.querySelector('textarea')?.focus()
+  useEffect(()=>{
+    const field=root.current.querySelector('textarea')
+    if(!field) return
+    function quote(event){
+      update(old=>[old,event.detail.split('\n').map(line=>'> '+line).join('\n')+'\n\n'].filter(Boolean).join('\n'))
+      field.focus()
+    }
+    field.addEventListener('quote',quote)
+    return ()=>field.removeEventListener('quote',quote)
+  },[gate,update,workspace])
+  const browse=()=>setup({browse:true})
+  const toggleSteer=async enabled=>{
+    if(!run || await control('input.steering',{enabled}))setSteer(enabled)
+  }
+  const commands=[
+    ['/help','Browse commands',()=>draft('/')],
+    ['/theme','Switch light or dark mode',arg=>{
+      if(arg && !['light','dark'].includes(arg))return report(new Error('Use /theme light or /theme dark'))
+      const root=document.documentElement
+      root.dataset.mode=arg || (root.dataset.mode==='dark'?'light':'dark')
+      localStorage.setItem('agent-theme',root.dataset.mode)
+    }],
+    ...Object.entries({processes:'Inspect and stop background processes',permissions:'Inspect and check permission rules',tools:'Browse available toolsets',mcp:'Inspect MCP tools',memory:'Search memory',status:'Inspect this launch',model:'Show model and context limits',context:'Inspect context usage',profile:'Show active profile',activity:'Run activity',run:'Run statistics',about:'About GEKTOR Desktop'}).map(([command,description])=>['/'+command,description,arg=>showPanel({command,arg})]),
+    ['/usage','Session token usage',()=>show(true)],
+    ['/settings','Workspace and review settings',()=>show(true)],
+    ['/budget','Token usage warning or off',arg=>{
+      if(arg!=='off' && (!/^\d+$/.test(arg)||Number(arg)<1))return report(new Error('Use /budget <tokens> or /budget off'))
+      setLimit(Number(arg)||0)
+    }],
+    ...['/history','/details'].map(name=>[name,'Search events and adjust thread detail',()=>document.querySelector('.live [aria-label="Timeline"]').click()]),
+    ['/inspector','Inspect tool calls',()=>document.querySelector('.live button[aria-label="Tool inspector"]').click()],
+    ['/latest','Jump to the latest message',()=>{const thread=document.querySelector('.live [data-gg-thread]');thread.scrollTop=thread.scrollHeight}],
+    ['/steering','Steering on or off',arg=>toggleSteer(arg?arg==='on':!steer)],
+    ...(!busy?[
+      ['/sessions','Search saved sessions',()=>document.querySelector('.live [aria-label="Search sessions"]').click()],
+      ['/workflows','Open the workflow preview',()=>location.hash='workflows'],
+      ['/new','New session',createSession],
+      ['/max-steps','Set the step limit (0 for unlimited)',async arg=>{
+        if(!/^\d+$/.test(arg)||!Number.isSafeInteger(Number(arg)))return report(new Error('Use /max-steps N'))
+        await setup({steps:Number(arg)})
+      }],
+      ['/workspace','Switch workspace',browse],
+      ['/reference','Manage read-only folders',()=>show(true)],
+      ...(!locked?[['/mode','Switch between plan and act',arg=>setup({plan:arg?arg==='plan':!plan})]]:[]),
+      ...(current?[
+        ['/compact','Compact active context',()=>showPanel({command:'compact'})],
+        ['/rename','Rename this session',name=>manage({...current,action:'rename',name})],
+        ['/pin',current.pinned?'Unpin session':'Pin session',()=>manage({...current,action:'pin'})],
+        ['/delete','Delete this session',()=>manage({...current,action:'delete'})],
+        ['/fork','Branch on the next message',()=>branch(true)]
+      ]:[])
+    ]:[]),
+    ...(run?[['/stop','Stop the current run',()=>control('cancel')]]:[])
+  ]
+  function submit(){
+    const [cmd,...args]=value.trim().split(/\s+/)
+    if(!gate && cmd.startsWith('/')){
+      const command=commands.find(([name])=>name===cmd)
+      const arg=args.join(' ')
+      if(!command)return report(new Error('Unavailable command. Use /help to browse commands.'))
+      if(cmd==='/mode' && arg && !['plan','act'].includes(arg))return report(new Error('Use /mode plan or /mode act'))
+      if(cmd==='/steering' && arg && !['on','off'].includes(arg))return report(new Error('Use /steering on or /steering off'))
+      draft('')
+      command[2](arg)
+      return
+    }
+    if(!workspace)return browse()
+    send()
+  }
+  async function pick(){
+    if(!workspace)return browse()
+    try{
+      const path=await window.gektor.request('pickFile')
+      if(!path)return
+      const token=/\s/.test(path)?'@"'+path+'"':'@'+path
+      attach(old=>[...new Set([...old,token])])
+      draft(old=>[old,token].filter(Boolean).join(' ')+' ')
+      focus()
+    } catch(e){report(e)}
+  }
+  function enqueue(){
+    if(!text.trim())return
+    queueDrafts(old=>[...old,text])
+    draft('')
+  }
+  const spent=usage.reduce((total,row)=>total+row.prompt+row.completion,0)
+  const attachments=files.filter(token=>!gate && text.includes(token))
+  return <div className="draft" ref={root}>
+    {!!limit && <small role={spent>=limit?'alert':'status'}>{spent>=limit && 'Budget reached - '}{spent.toLocaleString()} / {limit.toLocaleString()} tokens this run</small>}
+    {error && <div role="alert">{error}</div>}
+    {busy && <div className="runline" role="status">{progress || 'Loading…'}
+      {run && <Button size="sm" onClick={()=>control('cancel')}>Stop</Button>}</div>}
+    {queue.length>0 && <div className="queued" data-gg-scroll="x">Queued · {queue.length} {queue.map((v,i)=><button key={i} title="Return to draft" onClick={()=>{draft([text,v].filter(Boolean).join(' '));queueDrafts(queue.filter((_,j)=>i!==j));focus()}}>{v}<Icon name="arrow-left"/></button>)}</div>}
+    <ComposerSuggestions items={gate?[]:commands.map(([value,description])=>({value,description}))}
+      labels={{'/':'Commands'}} onValueChange={update} onQueue={run&&!asking?enqueue:undefined}>
+      <Composer value={value} onValueChange={update} onSend={reviewing?enqueue:()=>submit()} maxRows={5} label="Message GEKTOR" bar="edge"
+        attachments={attachments.length?attachments.map(token=><Attachment key={token} name={token.slice(1).replaceAll('"','')} removeLabel={'Remove '+token} onRemove={()=>draft(text.replace(token,'').trimStart())}/>):undefined}
+        placeholder={!workspace?'Open a workspace to start…':reviewing?'Queue a draft while reviewing…':asking?'Your answer…':run?'Clarify this run…':fork?'Start a branch from this session…':'Ask GEKTOR…'}/>
+    </ComposerSuggestions>
+    <ComposerToolbar label="Message tools">
+      <Button iconOnly size="sm" emphasis="minimal" disabled={!!gate} aria-label="Attach workspace file" title="Insert workspace file reference" onClick={pick}><Icon name="attachment"/></Button>
+      <Button iconOnly size="sm" emphasis="minimal" disabled={!!gate||!!text} aria-label="Commands" title="Commands (/)" onClick={()=>{draft('/');focus()}}><Icon name="terminal"/></Button>
+      <SessionInfo workspace={workspace} change={browse} active={busy} open={details} onOpenChange={show} live={{launch,usage,settings,setup,open:command=>{show(false);showPanel({command})},references:settings.references||[],reference:remove=>setup({reference:true,remove})}}/>
+      <div className="run-controls">
+        {run && !asking && text.trim() && <Button className="queue-action" aria-label="Queue" size="sm" emphasis="minimal" onClick={enqueue}><Icon name="list"/><span>Queue</span></Button>}
+        <SegmentedControl size="sm" label="Action mode" disabled={locked||busy} value={plan?'plan':'act'}
+          onValueChange={v=>{if(!locked&&!busy)setup({plan:v==='plan'})}} items={[{value:'plan',label:'Plan'},{value:'act',label:'Act'}]}/>
+        <button className="steer" aria-pressed={steer} onClick={()=>toggleSteer(!steer)} title="Steering can skip unstarted tools. It never grants permission."><span/>Steer</button>
+      </div>
+    </ComposerToolbar>
+  </div>
+}

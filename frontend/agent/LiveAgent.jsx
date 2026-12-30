@@ -1,0 +1,255 @@
+import React, {useEffect, useRef, useState} from 'react'
+import {LiveThread} from './LiveThread'
+import {Operator} from './Operator'
+import {LiveDock} from './LiveDock'
+
+import {Sidebar,EditSession} from '../Navigation'
+import './live.css'
+
+const clock=()=>new Date().toTimeString().slice(0,5)
+const {request, subscribe} = window.gektor || {}
+
+async function history(session_id) {
+  const messages = []
+  const pending = new Map()
+  for (let start=1;;) {
+    const {rows,total} = await request('session.open',{session_id,start,count:10})
+    for (const row of rows || []) {
+      if (row.role==='system' || (row.role==='user' && row.text?.startsWith('[harness]'))) continue
+      let {text='',next_offset}=row
+      while (next_offset) {
+        const page=await request('session.open',{session_id,start:row.id,count:1,offset:next_offset})
+        text+=page.rows[0].text
+        next_offset=page.rows[0].next_offset
+      }
+      if(row.role==='tool' && pending.has(row.call_id)){
+        Object.assign(pending.get(row.call_id),{text,failed:row.failed})
+        pending.delete(row.call_id)
+        continue
+      }
+      // Only pair archive metadata with results by the original call ID.
+      if(row.role!=='assistant'){
+        messages.push({...row,text})
+        continue
+      }
+      const [body,...parts]=text.split(/\n(?=Historical reasoning: |Tool call \S+ \S+ )/)
+      for(const part of parts){
+        const match=part.match(/^Tool call (\S+) (\S+) ([\s\S]*)$/)
+        if(!match){
+          messages.push({role:'reasoning',text:part.slice('Historical reasoning: '.length)})
+          continue
+        }
+        const [,call,name,args]=match
+        const tool={role:'tool',call,name,args}
+        pending.set(call,tool)
+        messages.push(tool)
+      }
+      if(body) messages.push({...row,text:body})
+    }
+    start+=rows?.length || 0
+    if (!rows?.length || start>total) return messages
+  }
+}
+
+function append(rows,role,text) {
+  const last=rows.at(-1)
+  if (last?.role===role && last.streaming)
+    return [...rows.slice(0,-1),{...last,text:last.text+text}]
+  return [...rows,{role,text,time:clock(),streaming:true}]
+}
+
+export function LiveAgent({Workflows}) {
+  const [workflow,showWorkflow]=useState(location.hash==='#workflows')
+  const [settings,configure]=useState({})
+  const [sessions,list]=useState([])
+  const [panel,showPanel]=useState(null)
+  const [stats,measure]=useState({state:'Idle'})
+  const [limit,setLimit]=useState(0)
+  const [editing,edit]=useState(null)
+  const [id,select]=useState('')
+  const [rows,update]=useState([])
+  const [text,draft]=useState('')
+  const [error,warn]=useState('')
+  const [busy,lock]=useState(false)
+  const [run,startRun]=useState('')
+  const pendingReview=useRef(null)
+  const [gate,ask]=useState(null)
+  const [reply,answer]=useState('')
+  const [launch,backend]=useState({model:'GEKTOR'})
+  const [usage,meter]=useState([])
+  const [progress,status]=useState('')
+  const [fork,branch]=useState(false)
+  const [steer,setSteer]=useState(true)
+  const [revision,renew]=useState(0)
+  const {workspace,plan,locked}=settings
+
+  function report(e) {
+    const message=e.message || String(e)
+    warn(message.endsWith('context canceled')?'Run stopped':message)
+  }
+  async function refresh() {
+    const saved=await request('library')
+    list((saved||[]).map(s=>({id:s.session_id,pinned:!!s.pinned,title:s.title||s.session_id,workspace:s.workspace,day:new Date(s.updated).toLocaleDateString()})))
+  }
+  function reset(next='',messages=[]) {
+    measure({state:'Idle'}); setLimit(0); select(next); update(messages); draft(''); meter([]); branch(false); renew(n=>n+1)
+  }
+  async function setup(options) {
+    lock(true); warn('')
+    try {
+      const current=await request(options?.reference?'reference':options?.steps!=null?'steps':'settings',options)
+      configure(current)
+      if (workspace!==current.workspace) { reset(); list([]); backend({model:'GEKTOR'}) }
+      await refresh()
+    } catch(e) { report(e) }
+    finally { lock(false) }
+  }
+  async function activate(row) {
+    if(!row || row.workspace===workspace)return
+    const next=await request('selectSession',{id:row.id})
+    configure(next)
+    backend({model:'GEKTOR'})
+    reset()
+  }
+  async function choose(next) {
+    if (busy) return
+    lock(true); warn('')
+    try {
+      await activate(sessions.find(s=>s.id===next))
+      reset(next,await history(next))
+    }
+    catch(e) { report(e) }
+    finally { lock(false) }
+  }
+  useEffect(()=>{
+    setup()
+    const route=()=>showWorkflow(location.hash==='#workflows')
+    window.addEventListener('hashchange',route)
+    const off=subscribe(e=>{
+      switch(e.event) {
+        case 'run_start': measure({started:Date.now(),state:'Running',calls:0,steps:0}); startRun(e.run_id); select(e.session_id); break
+        case 'backend': backend({model:e.model?.split(/[\\/]/).pop() || 'GEKTOR',context_limit:e.context_limit}); break
+        case 'progress':
+          if(e.phase==='prefill') status('Reading '+e.processed+' / '+e.prompt)
+          break
+        case 'usage': meter(old=>[...old,{...e,cached:e.cached||0}]); break
+        case 'reasoning': case 'delta':
+          measure(old=>old.first?old:{...old,first:Date.now()})
+          status(e.event==='delta'?'Writing':'Thinking')
+          update(old=>append(old,e.event==='delta'?'assistant':'reasoning',e.text))
+          break
+        case 'step':
+          measure(old=>({...old,steps:old.steps+1,calls:old.calls+(e.tool_calls?.length||0)}))
+          update(old=>{
+            const messages=old.map(r=>r.streaming?{...r,streaming:false}:r)
+            if(e.text && old.at(-1)?.role!=='assistant') messages.push({role:'assistant',text:e.text})
+            return messages.concat((e.tool_calls||[]).map(c=>({role:'tool',time:clock(),name:c.name,args:typeof c.args==='string'?c.args:JSON.stringify(c.args),call:c.id})))
+          })
+          if(e.tool_calls?.length) status('Running tools')
+          break
+        case 'tool_result':
+          update(old=>{
+            const index=old.findIndex(r=>r.role==='tool' && !('text' in r) && r.call===e.call_id)
+            const item={role:'tool',text:e.text,failed:e.failed}
+            return index<0?[...old,item]:old.map((r,i)=>i===index?{...r,...item}:r)
+          })
+          break
+        case 'user_input': update(old=>[...old,{role:'user',text:e.text}]); break
+        case 'awaiting_input': showPanel(null); answer(''); ask(e); status('Waiting for you'); location.hash='agent'; break
+        case 'input_answered': {
+          const review=pendingReview.current
+          if(review) update(old=>[...old,review])
+          pendingReview.current=null
+          ask(null); status('Running'); break
+        }
+      }
+    })
+    return ()=>{off();window.removeEventListener('hashchange',route)}
+  },[])
+  async function control(method,params={}) {
+    warn('')
+    if(method==='respond' && gate?.kind!=='ask_user'){
+      if(pendingReview.current)return false
+      pendingReview.current={role:'review',gate,decision:params.answer==='y'?'approved':'denied'}
+    }
+    try { await request(method,{run_id:run,...params}); return true }
+    catch(e) { if(method==='respond')pendingReview.current=null; report(e); return false }
+  }
+  async function send(freshTask) {
+    const task=(freshTask ?? (gate?reply:text)).trim()
+    if(!task || !workspace) return
+    if(run) {
+      if(gate && gate.kind!=='ask_user') return
+      if(gate) return control('respond',{answer:task})
+      if(!await control('input.steering',{enabled:steer})) return
+      if(await control('input.submit',{text:task})) draft(old=>old===text?'':old)
+      return
+    }
+    if(busy) return
+    meter([])
+    lock(true); warn(''); draft(''); status('Starting'); branch(false)
+    update(old=>[...old,{role:'user',text:task,time:clock()}])
+    try {
+      const session_id=freshTask?'':id
+      const result=await request(session_id?(fork?'session.fork':'session.resume'):'run',{session_id,task})
+      measure(old=>({...old,state:'Completed',ended:Date.now()}))
+      select(result.session_id)
+      update(old=>{
+        const last=old.at(-1)
+        const answer={role:'assistant',text:result.answer,time:last?.time||clock()}
+        if(!answer.text) return old
+        return last?.role==='assistant'?[...old.slice(0,-1),answer]:[...old,answer]
+      })
+    } catch(e) {
+      measure(old=>({...old,state:'Interrupted',ended:Date.now()}))
+      report(e)
+      update(old=>old.map(r=>r.streaming?{...r,streaming:false}:r))
+    } finally {
+      pendingReview.current=null; ask(null); startRun(''); status('')
+      await refresh().catch(report)
+      lock(false)
+    }
+  }
+
+  async function changeSession(row,params) {
+    if(busy) return
+    lock(true); warn('')
+    try {
+      await activate(row)
+      await request('session.'+row.action,{session_id:row.id,...params})
+      if(row.action==='delete' && row.id===id) reset()
+      await refresh()
+    } catch(e) { report(e) }
+    finally { edit(null); lock(false) }
+  }
+  function manage(row) {
+    if(busy) return
+    if(row.action==='pin') return changeSession(row,{pinned:!row.pinned})
+    edit({...row,deleting:row.action==='delete'})
+  }
+  const current=sessions.find(s=>s.id===id)
+  async function compact(){
+    lock(true);warn('')
+    try{
+      await request('session.compact',{session_id:id,confirm:true})
+      showPanel(null)
+      status('')
+    }catch(e){report(e)}
+    finally{lock(false)}
+  }
+  const createSession=task=>{reset();warn('');if(typeof task==='string' && task)send(task)}
+  const title=current?.title || rows[0]?.text || 'New session'
+  const composer=<LiveDock {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
+  return <>
+    {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
+    <div hidden={workflow}><div className="shell live">
+      <div className="desktop-nav" inert={busy}><Sidebar workspace={workspace||''} sessions={sessions} title={id}
+        choose={choose} manage={manage} createSession={createSession}/></div>
+      {panel && <Operator {...{panel,settings,setup,busy,launch,usage,stats,progress,error,compact}} close={()=>showPanel(null)}/>}
+      {editing && <EditSession row={editing} close={()=>edit(null)} save={title=>changeSession(editing,{title})}
+        remove={()=>changeSession(editing,{confirm:true})}/>}
+      <LiveThread key={revision} {...{rows,title,workspace,composer,gate,control,busy,fork,branch,workflow}}
+        current={current} manage={manage} browse={()=>setup({browse:true})}/>
+    </div></div>
+  </>
+}

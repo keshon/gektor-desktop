@@ -1,0 +1,278 @@
+.studio{position:relative;box-sizing:border-box}
+.studio .graph-area:focus{outline:none;box-shadow:none}
+.studio[data-fields=false] .ice-task{background:none!important;border-color:transparent!important;box-shadow:none!important}
+.studio[data-fields=false] .ice-task :is(.ice-head,.ice-fields){visibility:hidden}
+.face{position:absolute;top:0;left:55px;width:76px;height:76px;border:1.5px solid var(--ggarry-border-control);border-radius:18px;background:var(--surface);display:grid;place-items:center;box-shadow:0 2px 6px #1624480a;color:var(--step-color,#2763e8)}
+.face [data-icon]{width:32px;height:32px}
+[data-family=Storage]{--step-color:#168065}
+[data-family=AI]{--step-color:#7947d7}
+[data-family=Logic]{--step-color:#cc681a}
+.face strong,.face small{position:absolute;top:84px;width:188px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font:600 15px/20px var(--ggarry-font-family-sans)}
+.face small{top:106px;color:var(--muted);font-size:13px;font-weight:400}
+.face:before,.face:after{content:'';position:absolute;top:31px;left:-6px;background:var(--surface);border:1.5px solid var(--ggarry-border-control);border-radius:50%;width:10px;height:10px}
+.face:after{left:auto;right:-6px}
+.ice-task:hover .face,.selected .face,.focused-step .face{border-color:var(--link);box-shadow:0 0 0 5px var(--ggarry-interaction-selected)}
+[data-status=Done] .face{border-color:#168065}
+[data-status=Failed] .face{border-color:#cc3333}
+.studio[data-fields=false] .step-tools{right:60px}
+.studio[data-fields=false] .ice-task .step-tools button:last-child{display:grid}
+.launch{position:absolute;z-index:4;bottom:20px;left:50%;transform:translateX(-50%)}
+.launch button{border-radius:22px;min-height:36px;padding:0 18px;box-shadow:0 3px 12px #16387222}
+.studio .ice-actions{flex-direction:column;display:flex;top:18px;right:14px;border-radius:20px}
+.studio .graph-library{width:min(324px,94%);box-sizing:border-box;box-shadow:var(--ggarry-shadow-popover)}
+.graph-library button span{display:grid;text-align:left;gap:2px;flex:1}
+.graph-library button span small{font-size:12px;color:var(--muted);font-weight:400}
+.recipe-list{left:12px;right:auto}
+.context-actions{position:fixed;z-index:20;width:196px;display:grid;padding:6px;border:var(--rule);border-radius:12px;background:var(--surface);box-shadow:var(--ggarry-shadow-popover)}
+.context-actions button,.bottom-log button{background:none;color:inherit;font:inherit;border:0;text-align:left;padding:8px;cursor:pointer;border-radius:7px}
+.context-actions button:hover,.bottom-log button:hover{background:var(--wash)}
+.context-actions button:last-child{color:#bd3030}
+.bottom-log{grid-column:1/-1;order:10;min-width:0;background:var(--surface);border-top:var(--rule);padding:6px 10px;gap:6px;font-size:12px}
+.bottom-log>button{display:flex;gap:7px;align-items:center;min-height:28px;padding:5px 8px;box-sizing:border-box}
+.bottom-log>div{display:grid;max-height:24dvh;overflow:auto;gap:3px;padding:5px 3px 0 0;border-top:var(--rule)}
+.studio .run-line{bottom:68px;left:16px;right:170px}
+.bench-mask .bench{width:100%;height:100%}
+.bench-mask{padding:2vw}
+.bench main>section:nth-child(2){background:var(--surface)}
+.bench main>section:not(:nth-child(2)){background:color-mix(in srgb,var(--surface),var(--wash) 60%)}
+.bench main{background:var(--line)}
+.bench .row-title{display:flex;align-items:center;justify-content:space-between}
+.link-sheet>div{align-items:flex-end}.link-sheet>div>svg,.link-sheet>div>[data-icon]{margin-bottom:11px}
+@media(max-width:850px){.studio .react-flow__minimap{display:none}.launch{left:auto;right:12px;transform:none}.studio .run-line{right:12px}.studio .graph-head{overflow:auto}}
+
+
+.studio[data-fields=false] .ice-fields,.studio[data-fields=false] .ice-fields>div,.studio[data-fields=false] .ice-port{position:static!important}
+.studio[data-fields=false] .ice-port .react-flow__handle{top:38px!important;pointer-events:none}
+.studio[data-fields=false] .ice-port .react-flow__handle-left{left:55px!important}
+.studio[data-fields=false] .ice-port .react-flow__handle-right{right:55px!important}
+.bench details summary{cursor:pointer;font-weight:500}.bench details .drop-field{margin-top:8px}
+
+.step-tools[data-terminal=true]:not(:hover){opacity:1;pointer-events:auto}
+.ice-task:not(:hover) .step-tools[data-terminal=true] button:first-child{visibility:hidden}
+.studio[data-fields=false] .step-tools[data-terminal=true] button:last-child{position:absolute;top:69px;left:99px;border-radius:50%;background:var(--wash);color:var(--muted)}
+.studio[data-overview=true] .ice-task:not(:hover) .step-tools{opacity:0}
+.bench table{border-collapse:collapse;font-size:13px}.bench th,.bench td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid var(--line)}
+.no-output{margin:auto;display:grid;justify-items:center;gap:12px;padding:24px;text-align:center}
+.bench summary{list-style:none;padding-block:4px}.bench summary svg{vertical-align:middle}.bench details[open]>summary svg{transform:rotate(90deg)}
+.bench .tree>details>summary{display:flex;align-items:center;gap:4px}
+.bench .drop-field{border-style:solid}
+.graph-area:has(.run-line) .branch-jumps{bottom:125px}.studio .run-line{z-index:3}
+.studio[data-fields=false] .step-tools[data-terminal=true] button:last-child{top:56px;left:71px;background:var(--surface)}.step-tools[data-terminal=true] button:last-child:before{content:"";position:absolute;right:100%;width:35px;height:1px;background:var(--line)}.studio .step-tools[data-terminal=true]{width:30px}
+.branch-frame{position:absolute;border:2px solid color-mix(in srgb,var(--ggarry-border-control) 43%,transparent);border-radius:24px;pointer-events:none}
+.branch-frame button{pointer-events:all;display:flex;align-items:center;gap:12px;padding:8px 18px;font:600 23px/1.3 var(--ggarry-font-family-sans);cursor:pointer;border:0;border-radius:20px;background:var(--surface);color:var(--ink);box-shadow:0 1px 5px #14244114;transform-origin:top left}
+.branch-frame span{font-size:19px;color:var(--muted);font-weight:400}
+.branch-frame button:hover{color:var(--link)}
+
+.studio .react-flow__edge.traversed .react-flow__edge-path{stroke:#7ca7b4!important;stroke-width:2.2!important}
+.studio .react-flow__edge.wire-active .react-flow__edge-path{stroke:var(--link)!important;stroke-width:3!important}
+.studio .react-flow__edge.wire-error .react-flow__edge-path{stroke:#cc4747!important}
+.studio .react-flow__edge.wire-skipped .react-flow__edge-path{stroke:#9ca8ba!important;stroke-dasharray:5 7;opacity:.65}
+.studio .react-flow__edge:not(.wire-active):not(.lit-wire) .current-flow{display:none}
+.studio .wire-active .current-flow{display:block;stroke:#84adff}
+.studio .graph-area:has(.run-strip) .react-flow__minimap{display:none}
+.run-strip,.step-list,.tip-card{background:var(--ggarry-bg-surface);border:1px solid var(--ggarry-border-default,#d9e0eb);border-radius:14px;box-shadow:var(--ggarry-shadow-popover)}
+.run-strip{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);width:min(510px,calc(100% - 620px));padding:6px 10px;z-index:5;font-size:13px}
+.track,.strip-row,.step-list button,.run-strip button{display:flex;align-items:center;gap:4px}
+.run-strip button,.studio button.info-tip{border:0;background:transparent;font:inherit;cursor:pointer;color:var(--ink);padding:5px 8px;border-radius:7px;white-space:nowrap;min-width:0}
+.strip-row button:nth-child(2){flex:1;gap:9px}
+.strip-row span,.step-list span{font-variant-numeric:tabular-nums;color:var(--muted)}
+.strip-row b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.run-strip button:hover,.step-list button[aria-current=true],.studio button.info-tip:hover{background:var(--wash)}
+.run-strip button:disabled{opacity:.35}
+.run-strip .failure,.step-list [data-status=Failed]{color:#bf3939}
+.track{gap:3px;padding:0 4px}
+.track button{flex:1;height:18px;padding:0}
+.track button:before{content:'';height:5px;border-radius:5px;width:100%;background:#cdd5e0}
+.track [data-status=Done]:before{background:#359589}
+.track [data-status=Running]:before{background:var(--link)}
+.track [data-status=Failed]:before{background:#d94848}
+.track [data-status=Skipped]:before{background:repeating-linear-gradient(120deg,#aeb9ca 0 3px,transparent 3px 5px)}
+.track button:hover:before,.track button[aria-pressed=true]:before{height:9px}
+.step-list{position:absolute;bottom:calc(100% + 10px);left:0;right:0;max-height:42vh;overflow:auto;padding:7px}
+.step-list button{width:100%;gap:12px;padding:8px 12px}
+.step-list small{margin-left:auto;color:var(--muted)}
+.studio :is(.graph-library,.graph-inspector,.graph-search,.step-list,.bench main>section,.bottom-log>div,pre,textarea){overscroll-behavior:contain}
+.studio :is(.graph-library,.graph-inspector,.bench,.context-actions,.link-sheet,.runs){font:400 14px/1.5 var(--ggarry-font-family-sans)}
+.studio :is(strong,b,h3){font-weight:600}
+.studio :is(.graph-library,.graph-inspector){padding:16px;gap:12px}
+.studio .graph-library button span{font-weight:500;line-height:20px}
+.studio .graph-library button span small,.studio .bench small{font-size:13px;line-height:19px}
+.studio .bench main>section{gap:16px;padding:20px 22px}
+.studio button.info-tip{display:inline-grid;place-items:center;color:var(--muted);padding:3px;flex:none}
+.tip-card{position:fixed;z-index:500;width:270px;max-width:92vw;box-sizing:border-box;padding:12px 14px;font:400 13px/1.5 var(--ggarry-font-family-sans);color:var(--ggarry-text-default);pointer-events:none}
+.tip-card b{display:block;margin-bottom:4px;font-weight:600}
+.graph-area{container-type:inline-size}
+@container(max-width:1090px){.run-strip{bottom:72px;width:min(490px,calc(100% - 28px))}.studio .react-flow__minimap{display:none}}
+@container(max-width:530px){.studio .graph-controls{left:6px;bottom:14px;gap:0}.studio .launch{bottom:16px;right:6px}.studio .graph-controls button:last-child{display:none}.studio .launch button{font-size:12px;padding:0 8px}.strip-row span{display:none}}
+
+
+.studio .graph-area:has(.run-strip) .launch{right:16px;left:auto;transform:none;bottom:22px}.studio .run-strip{left:calc(50% + 50px)}@container(max-width:1090px){.studio .run-strip{left:50%}}
+
+/* Keep the step workspace independent of page-level section spacing. */
+.studio .bench-mask .bench{padding:0}
+.studio .bench header{padding:10px 12px;gap:10px}
+.studio .bench header>button{width:30px;height:30px;flex:none}
+.bench header .step-type{border-left:1px solid var(--line);padding-left:10px;margin-left:2px}
+.studio .bench h3{gap:3px;min-height:28px}
+.studio .bench .info-tip{padding:2px}
+.studio .bench main>section{gap:13px;padding:16px 20px}
+.studio .bench main>section:not(:nth-child(2)){background:color-mix(in srgb,var(--surface) 96%,var(--link))}
+.studio .bench select{height:30px;padding:3px 8px;font-size:13px}
+.bench .source-field{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden}
+.bench .source-field:has([aria-pressed=true]){border-color:var(--cord)}
+.bench .source-field .field-key{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin:0;padding:8px 11px;background:transparent}
+.bench .field-key span{color:var(--muted);font:12px var(--ggarry-font-family-sans);text-align:right}
+.bench .field-key code{color:var(--ggarry-text-accent);overflow-wrap:anywhere;white-space:pre-wrap}
+.bench .source-field .field-key:is(:hover,[aria-pressed=true]){background:var(--ggarry-interaction-selected)}
+.bench .source-field>.tree{margin:0 12px 10px}
+.studio .bench .focus-link{align-self:flex-start;color:var(--ggarry-text-accent);margin:-6px 0 0 -8px}
+.bench details>summary{display:flex;align-items:center;gap:5px}
+.bench .bindings>summary{padding:5px 8px;gap:6px;border-radius:var(--ggarry-radius-control-sm)}
+.bench .bindings>summary>[data-icon]{flex:none;width:14px;height:14px}
+.bench .bindings[open]>summary>[data-icon]{transform:rotate(90deg)}
+.bench .drop-field button+button{justify-content:space-between}
+.studio .tool-picker{display:flex;flex-direction:column;gap:12px;padding:14px;width:min(356px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:visible}
+.tools-scroll{overflow:auto;min-height:0;margin-inline:-6px;padding:0 6px;overscroll-behavior:contain}
+.tools-scroll>div>small{display:block;color:var(--muted);margin:12px 8px 4px;font-weight:600}
+.studio .tool-picker .tools-scroll button{display:grid;grid-template-columns:32px minmax(0,1fr) 16px;justify-items:start;padding:9px 8px;gap:9px}
+.studio .tool-picker .tools-scroll button span{width:auto;min-width:0;white-space:normal}
+.tool-picker .tools-scroll button>svg{width:16px}
+.tool-picker .tools-scroll button small{font-weight:400}
+.tool-picker>small{border-top:var(--rule);padding-top:10px;color:var(--muted)}
+.frame-heading,.frame-grip{display:flex;align-items:center;gap:10px;pointer-events:auto}
+.frame-heading{width:max-content;border-radius:17px;background:var(--surface);padding:3px 14px 3px 4px;box-shadow:0 2px 6px #16244812}
+.frame-grip{cursor:grab;touch-action:none;user-select:none;font-size:23px;font-weight:600}
+.frame-grip:active{cursor:grabbing}
+.studio .frame-heading button{padding:7px;box-shadow:none;background:transparent}.studio .frame-heading button:hover{background:var(--ggarry-interaction-selected)}
+.studio .frame-heading button svg{width:20px;height:20px}
+.studio .bench .source-field{border:0;background:transparent;border-radius:7px}
+.studio .bench .source-field>.tree{margin:0}
+.studio .bench .source-field [data-scope=data-tree]{margin:0 10px 0 14px;border-left:1px solid var(--line);padding-left:8px}
+.studio .bench .drop-field{border:0;padding:0}
+.studio .bench .binding-set{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
+.studio .bench .no-output{max-width:290px;gap:8px}
+.no-output>span{display:grid;place-items:center;background:var(--surface);width:46px;height:46px;border-radius:14px;color:var(--link);box-shadow:var(--ggarry-shadow-sm);margin-bottom:6px}
+.no-output>span svg{width:22px;height:22px}
+.no-output button{margin-top:8px}
+
+.bench .row-title{flex-wrap:wrap}
+.bench .row-title [data-scope=segmented-control][data-part=root]{min-width:190px}
+.bench [data-scope=data-tree] summary:before{display:none}
+
+.studio .tool-picker .tools-scroll button span[data-icon]{display:inline-flex;align-items:center;width:18px;height:18px;color:var(--ggarry-text-accent)}
+
+/* Paint the backdrop behind edges and nodes, keeping the heading interactive above them. */
+.branch-frame::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  background:var(--graph-group);
+  opacity:.12;
+  z-index:-1;
+}
+.frame-heading,.frame-editor{margin:8px 12px;max-width:calc(100% - 24px)}
+.frame-grip,.frame-grip small{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frame-grip small{font-size:17px;font-weight:400;color:var(--muted)}
+.frame-editor{display:flex;gap:8px;pointer-events:auto}
+.frame-editor input{min-width:0;width:30%;border:1px solid var(--link);border-radius:10px;padding:5px 10px;font:500 20px/1.35 var(--ggarry-font-family-sans);background:var(--surface);color:var(--ink)}
+.frame-editor input+input{flex:1}
+
+.studio .tool-picker .tools-scroll button .tool-symbol span[data-icon],
+.bench .no-output[data-family] > span > [data-icon],
+.ice-task[data-family] .ice-symbol > [data-icon],
+.ice-task[data-family] .face > [data-icon]{color:var(--step-color,#2763e8)}
+
+.studio :is(.tool-symbol,.ice-symbol),.studio .no-output[data-family]>span{
+ display:grid;place-items:center;flex:none;border-radius:8px;
+ background:color-mix(in srgb,var(--step-color,#2763e8) 10%,var(--surface));
+ color:var(--step-color,#2763e8);
+}
+.studio .tool-symbol,.studio .tools-scroll button span.tool-symbol{width:30px;height:30px}
+.studio .tools-scroll button{align-items:center;border-radius:10px;margin-block:3px;cursor:pointer}
+.studio .tools-scroll button:hover .tool-symbol,.studio .ice-task:hover .ice-symbol{
+ background:color-mix(in srgb,var(--step-color,#2763e8) 18%,var(--surface))
+}
+.studio :is(.tool-symbol,.ice-symbol,.face,.frame-heading,button:not([data-scope]),summary){
+ transition:background-color .14s,color .14s,box-shadow .14s,scale .14s
+}
+.studio :is(.tools-scroll,.graph-search,.step-list,.context-actions,.bottom-log,.runs,.step-tools,.run-line,.edge-insert,.drop-field) button:enabled:hover,
+.studio .bench summary:hover,.studio .frame-heading:hover{background-color:var(--ggarry-interaction-hover);cursor:pointer}
+.studio :is(button:not([data-scope]),summary):focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+.studio button:not([data-scope]):enabled:active{background-color:var(--ggarry-interaction-selected)}
+.studio .tools-scroll button:active .tool-symbol,.studio .step-tools button:active{scale:.93}
+.studio .bottom-log{display:flex;flex-wrap:wrap;justify-content:space-between}
+.studio .bottom-log>div{flex-basis:100%}
+.studio .bottom-log .last-result{color:var(--link)}
+.studio .ice-task:not(:hover):not(:focus-within) .step-tools[data-terminal=false]{visibility:hidden}
+.studio .react-flow__node:focus-within .step-tools{visibility:visible!important;opacity:1!important;pointer-events:auto}
+@media(prefers-reduced-motion:reduce){.studio :is(.tool-symbol,.ice-symbol,.face,.frame-heading,button,summary){transition:none;scale:none}}
+
+.result-table{min-width:0;display:grid;gap:6px}
+.studio .context-actions{max-height:calc(100dvh - 24px);overflow:auto;}
+.context-actions button{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.context-actions small{color:var(--muted);font-size:11px}
+.studio .react-flow__node.selected .face{outline:2px solid var(--link);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+ .studio :is(.graph-library,.graph-search,.context-actions,.bench,.step-list){
+   animation:workflow-enter 160ms ease-out
+ }
+ .studio .react-flow__edge .cable{transition:stroke .14s,stroke-width .14s,opacity .14s}
+ .studio .react-flow__node{transition:opacity .15s}
+ .studio .drop-field{transition:background-color .15s,border-color .15s}
+}
+@keyframes workflow-enter{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+
+.studio .bench .drop-field[data-over=true]{outline:2px solid var(--link);outline-offset:2px;background:var(--ggarry-interaction-selected)}
+.bench .bindings small code{overflow-wrap:anywhere;color:var(--link)}
+
+.studio .graph-head{
+  flex-wrap:nowrap;
+  justify-content:flex-start;
+  overflow:auto hidden;
+
+
+}
+
+/* React Flow can elevate individual edges. Keep that elevation inside its layer. */
+.studio .react-flow__edges{isolation:isolate}
+.studio .react-flow__nodes{isolation:isolate}
+.studio .react-flow__node:has(.ice-task:is(:hover,:focus-within)){z-index:1001!important}
+.studio .ice-actions{border-radius:var(--ggarry-radius-full);align-items:center}
+.studio .ice-actions .group-selection{position:absolute;right:calc(100% + 8px);top:0;white-space:nowrap}
+
+/* Keep the lower controls above the React Flow attribution. */
+.studio .graph-area{--canvas-inset:16px;--canvas-bottom:24px}
+.studio .graph-area .graph-info{left:var(--canvas-inset);top:var(--canvas-inset)}
+.studio .graph-area .graph-search{left:var(--canvas-inset);top:calc(var(--canvas-inset) + 44px)}
+.studio .graph-area :is(.ice-actions,.graph-library){right:var(--canvas-inset);top:var(--canvas-inset)}
+.studio .graph-area .graph-controls{left:var(--canvas-inset);bottom:var(--canvas-bottom)}
+.studio .graph-area .react-flow__minimap{margin:0;right:var(--canvas-inset);bottom:var(--canvas-bottom)}
+.studio .graph-area .launch,.studio .graph-area:has(.run-strip) .launch{bottom:var(--canvas-bottom)}
+.studio .graph-area:has(.run-strip) .launch{right:var(--canvas-inset)}
+.studio .graph-area:has(.run-strip) .react-flow__minimap{display:none}
+.studio .graph-area .run-strip{bottom:var(--canvas-bottom)}
+@container(max-width:1090px){
+ .studio .graph-area .run-strip{bottom:calc(var(--canvas-bottom) + 50px)}
+}
+@container(max-width:850px){
+ .studio .graph-area .launch{right:var(--canvas-inset);left:auto;transform:none}
+}
+@container(max-width:530px){
+ .studio .graph-area>*{--canvas-inset:10px}
+ .studio .graph-area .react-flow__minimap{display:none}
+ .studio .graph-area .groups-label{display:none}
+ .studio .graph-area .graph-controls button:first-child{padding-inline:6px}
+}
+@container(max-width:375px){
+ .studio .graph-area .graph-controls .action{display:none}
+}
+
+.graph-head .head-divider{width:1px;height:18px;margin-inline:5px;background:var(--line)}
+.graph-head .mock-choice{display:flex;align-items:center;gap:3px;white-space:nowrap;font-size:13px}
+.graph-head .mock-choice>span{color:var(--muted)}
+
+@media(min-width:981px){
+ .studio{grid-template-columns:244px minmax(0,1fr) 0px}
+ .studio:has(>.graph-inspector){grid-template-columns:244px minmax(0,1fr) 320px}
+}

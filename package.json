@@ -1,0 +1,24 @@
+{
+  "name": "gektor-desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "go run ./cmd/build",
+    "check": "go run ./cmd/build check",
+    "dist": "go run ./cmd/build dist",
+    "start": "go run ./cmd/build start agent"
+  },
+  "dependencies": {
+    "@ggary/react": "file:../ggary/packages/react",
+    "@ggary/theme-ggarry": "file:../ggary/packages/theme-ggarry",
+    "@xyflow/react": "^13.1.0",
+    "elkjs": "^0.12.2",
+    "markdown-to-jsx": "9.12.2",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.3"
+  }
+}
