@@ -1,5 +1,5 @@
 import React from 'react'
-import { Answer } from './Answer'
+import {Answer,UserTurn} from './Answer'
 import { Approval, Badge, Failure, Icon, Stack, StepGroup, Step, Turn } from '@ggary/react'
 
 export const projects = [
@@ -51,7 +51,7 @@ export function Tool({call,inspect,selected}) {
 export const Past = React.memo(function Past({inspect,selected,density}) {
   return history.map(({time,question,answer,calls,agent,error,review},i)=><div id={'turn-'+i} key={time} className="past">
     <Stack gap="loose">
-      <Turn from="user" who="You" time={time}>{question}</Turn>
+      <UserTurn who="You" time={time}>{question}</UserTurn>
       <Turn who="GEKTOR" time={time}>
         <Stack>
           {review && <Approval {...review} decidedBy="You"/>}

@@ -1,3 +1,4 @@
+import {DisclosureLabel} from './DisclosureLabel'
 import React,{useEffect,useRef,useState} from 'react'
 import {Badge,Button,Icon,Input,Stack} from '@ggary/react'
 
@@ -98,7 +99,7 @@ function Catalog({rows,command,initial}){
     <Input size="sm" aria-label="Filter" placeholder="Filter…" value={query} onValueChange={filter}/>
     {!visible.length && <p>No matching entries.</p>}
     {visible.map(r=>command==='memory'?<div key={r.ID} className="operator-row"><small>{r.Scope} · {r.ID}</small><p>{r.Text}</p></div>:
-      <details className="operator-row" key={r.ID}><summary>{r.Name} · {r.Loading || r.Group}</summary>
+      <details className="operator-row" key={r.ID}><DisclosureLabel>{r.Name} · {r.Loading || r.Group}</DisclosureLabel>
         <p>{r.Description}</p><small>{r.Connection}</small><pre>{r.Agent?.join('\n')}</pre></details>)}
   </Stack>
 }

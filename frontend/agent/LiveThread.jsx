@@ -5,7 +5,7 @@ import {Badge,Button,Icon,Stack,StepGroup,Thinking,Thread,Turn,revealThreadTarge
 import {Status,Timeline,Manage} from '../Navigation'
 import {Inspector} from './Inspector'
 import {Tool} from './History'
-import {Answer} from './Answer'
+import {Answer,UserTurn} from './Answer'
 
 function tool(row,id,running) {
   let args
@@ -152,7 +152,7 @@ export function LiveThread({rows,title,workspace,browse,composer,gate,control,bu
           <h2>{workspace?'What shall we work on?':'Choose a workspace'}</h2>
           {workspace?<small>{workspace}</small>:<Button disabled={busy} onClick={browse}>Open folder</Button>}
         </div>:<Stack gap="loose">
-          {turns.map((t,i)=>t.user?<div key={t.id} id={t.id}><Turn from="user" who="You" time={t.time}><div className="raw">{t.parts[0].text}</div></Turn></div>:
+          {turns.map((t,i)=>t.user?<div key={t.id} id={t.id}><UserTurn who="You" time={t.time}>{t.parts[0].text}</UserTurn></div>:
             <div className={i<turns.length-1?'past':undefined} key={t.id}><Turn who="GEKTOR" time={t.time} streaming={t.parts.at(-1).streaming}>
               <Response parts={t.parts} older={i<turns.length-1} {...{density,selected,inspect}}/>
             </Turn></div>)}

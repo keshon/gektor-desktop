@@ -239,11 +239,12 @@ export function LiveAgent({Workflows}) {
   }
   const createSession=task=>{reset();warn('');if(typeof task==='string' && task)send(task)}
   const title=current?.title || rows[0]?.text || 'New session'
-  const composer=<LiveDock {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
+  const [details,showDetails]=useState(false)
+  const composer=<LiveDock details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
   return <>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">
-      <div className="desktop-nav" inert={busy}><Sidebar workspace={workspace||''} sessions={sessions} title={id}
+      <div className="desktop-nav" inert={busy}><Sidebar onSettings={()=>showDetails(true)} workspace={workspace||''} sessions={sessions} title={id}
         choose={choose} manage={manage} createSession={createSession}/></div>
       {panel && <Operator {...{panel,settings,setup,busy,launch,usage,stats,progress,error,compact}} close={()=>showPanel(null)}/>}
       {editing && <EditSession row={editing} close={()=>edit(null)} save={title=>changeSession(editing,{title})}

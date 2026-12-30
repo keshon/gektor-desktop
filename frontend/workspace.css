@@ -2,6 +2,7 @@
 body,.shell h1,.shell h2:not([data-scope="prose"] *),.shell p:not([data-scope="prose"] *) { margin:0 }
 
 article { flex:1 0 auto; padding:20px 0 8px }
+[data-scope=thread][data-part=messages] > :is(article,.sent):last-child {padding-block-end:var(--ggarry-space-8)}
 article>*,.draft { width:min(760px, 100% - 48px); margin-inline:auto }
 .dock { position:sticky; bottom:0; background:var(--ggarry-bg-surface); padding:10px 0 16px; z-index:1 }
 #details { width:min(360px,92vw); border-left:var(--rule); overflow:auto; padding:0 18px; background:var(--ggarry-bg-surface) }
@@ -187,7 +188,7 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
 #details .drawer-title {position:sticky;top:0;background:var(--ggarry-bg-surface);z-index:1}
 @container composer (max-width:365px) { .run-controls {gap:2px} }
 
-@container composer (max-width:410px) {
+@container composer (max-width:600px) {
   .queue-action {width:var(--control);padding:0}
   .queue-action span:not([data-icon]) {display:none}
 }
@@ -205,6 +206,7 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
 .session-trigger,.steer[aria-pressed=true] {background:transparent}
 .steer:hover,.session-trigger:hover {background:var(--ggarry-interaction-hover)}
 .answer {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.answer .raw {white-space:pre-wrap;overflow-wrap:anywhere}
 .answer [data-gg-message-actions] button {color:var(--ggarry-text-muted)}
 .answer [data-gg-message-actions] button:hover {color:var(--ggarry-text-default)}
 .answer [data-scope=prose] a {color:var(--ggarry-text-accent)}
@@ -238,3 +240,35 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
 @media(prefers-reduced-motion:no-preference){
   .stream-answer span{animation:gektor-fade 220ms ease-out}
 }
+
+.sidebar footer button {margin-inline-start:auto}
+@media (hover:hover) and (pointer:fine) {
+  .answer [data-gg-message-actions], .tool .inspect {
+    opacity:0;
+    pointer-events:none;
+    transition:opacity var(--ggarry-duration-fast) var(--ggarry-easing-standard);
+  }
+  .answer:is(:hover,:focus-within) [data-gg-message-actions],
+  .tool:is(:hover,:focus-within) .inspect, .tool .inspect[aria-pressed=true] {
+    opacity:1;
+    pointer-events:auto;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .answer [data-gg-message-actions], .tool .inspect {transition:none}
+}
+
+/* The insertion caret marks the active draft. Keep button focus independent. */
+@media (forced-colors:none) {
+  .draft [data-scope=composer][data-part=root]:has(> textarea:focus) {
+    outline:none;
+    border-color:var(--ggarry-border-default);
+    background:var(--ggarry-bg-surface);
+    box-shadow:var(--ggarry-shadow-sm);
+  }
+}
+
+.agent-disclosure{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;padding-block:5px}
+.agent-disclosure::-webkit-details-marker{display:none}
+.agent-disclosure>[data-icon]{width:14px;height:14px;flex:none}
+details[open]>.agent-disclosure>[data-icon]{transform:rotate(90deg)}

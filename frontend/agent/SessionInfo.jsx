@@ -19,10 +19,10 @@ function Ring({ratio,share}) {
   </svg>
 }
 
-export function SessionInfo({workspace,change,refs,grant,active,open,onOpenChange,returnFocus,live}) {
-  const launch=live?.launch ?? previewLaunch
+export function SessionInfo({workspace,change,refs,grant,active,open,onOpenChange,returnFocus,live,previewProfile,compacted}) {
+  const launch=live?.launch ?? (previewProfile?{model:previewProfile.Model,context_limit:Number(previewProfile.Context)||64000}:previewLaunch)
   const usage=live?.usage ?? previewUsage
-  const last = usage.at(-1) || {}
+  const last = compacted?{prompt:18400}:usage.at(-1) || {}
   const ratio = last.prompt / launch.context_limit || 0
   const share = Math.min(1,ratio)
   const percent = Math.round(ratio * 100)

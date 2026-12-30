@@ -1,11 +1,11 @@
+import {Activity} from './Activity'
 import React,{useEffect,useRef,useState} from 'react'
 import {Attachment,Button,Composer,ComposerSuggestions,ComposerToolbar,Icon,SegmentedControl} from '@ggary/react'
 import {SessionInfo} from './SessionInfo'
 
-export function LiveDock({settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
+export function LiveDock({details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
   const {workspace='',plan,locked}=settings
   const root=useRef(null)
-  const [details,show]=useState(false)
   const [queue,queueDrafts]=useState([])
   const [files,attach]=useState([])
   const asking=gate?.kind==='ask_user'
@@ -98,17 +98,18 @@ export function LiveDock({settings,setup,usage,launch,run,busy,error,progress,co
     queueDrafts(old=>[...old,text])
     draft('')
   }
+  const reading=/^Reading (\d+) \/ (\d+)$/.exec(progress||'')
+  const [startedAt,start]=useState()
+  useEffect(()=>start(run?Date.now():undefined),[run])
   const spent=usage.reduce((total,row)=>total+row.prompt+row.completion,0)
   const attachments=files.filter(token=>!gate && text.includes(token))
   return <div className="draft" ref={root}>
     {!!limit && <small role={spent>=limit?'alert':'status'}>{spent>=limit && 'Budget reached - '}{spent.toLocaleString()} / {limit.toLocaleString()} tokens this run</small>}
     {error && <div role="alert">{error}</div>}
-    {busy && <div className="runline" role="status">{progress || 'Loading…'}
-      {run && <Button size="sm" onClick={()=>control('cancel')}>Stop</Button>}</div>}
     {queue.length>0 && <div className="queued" data-gg-scroll="x">Queued · {queue.length} {queue.map((v,i)=><button key={i} title="Return to draft" onClick={()=>{draft([text,v].filter(Boolean).join(' '));queueDrafts(queue.filter((_,j)=>i!==j));focus()}}>{v}<Icon name="arrow-left"/></button>)}</div>}
     <ComposerSuggestions items={gate?[]:commands.map(([value,description])=>({value,description}))}
       labels={{'/':'Commands'}} onValueChange={update} onQueue={run&&!asking?enqueue:undefined}>
-      <Composer value={value} onValueChange={update} onSend={reviewing?enqueue:()=>submit()} maxRows={5} label="Message GEKTOR" bar="edge"
+      <Composer busy={!!run&&!asking} submitWhileBusy onStop={()=>control('cancel')} value={value} onValueChange={update} onSend={reviewing?enqueue:()=>submit()} maxRows={5} label="Message GEKTOR" bar="edge"
         attachments={attachments.length?attachments.map(token=><Attachment key={token} name={token.slice(1).replaceAll('"','')} removeLabel={'Remove '+token} onRemove={()=>draft(text.replace(token,'').trimStart())}/>):undefined}
         placeholder={!workspace?'Open a workspace to start…':reviewing?'Queue a draft while reviewing…':asking?'Your answer…':run?'Clarify this run…':fork?'Start a branch from this session…':'Ask GEKTOR…'}/>
     </ComposerSuggestions>
@@ -116,8 +117,10 @@ export function LiveDock({settings,setup,usage,launch,run,busy,error,progress,co
       <Button iconOnly size="sm" emphasis="minimal" disabled={!!gate} aria-label="Attach workspace file" title="Insert workspace file reference" onClick={pick}><Icon name="attachment"/></Button>
       <Button iconOnly size="sm" emphasis="minimal" disabled={!!gate||!!text} aria-label="Commands" title="Commands (/)" onClick={()=>{draft('/');focus()}}><Icon name="terminal"/></Button>
       <SessionInfo workspace={workspace} change={browse} active={busy} open={details} onOpenChange={show} live={{launch,usage,settings,setup,open:command=>{show(false);showPanel({command})},references:settings.references||[],reference:remove=>setup({reference:true,remove})}}/>
-      <div className="run-controls">
         {run && !asking && text.trim() && <Button className="queue-action" aria-label="Queue" size="sm" emphasis="minimal" onClick={enqueue}><Icon name="list"/><span>Queue</span></Button>}
+      <div className="run-controls">
+        {busy&&<Activity stage={reading?'Reading':progress||'Loading…'} completed={Number(reading?.[1])} total={Number(reading?.[2])}
+        waiting={!!gate} startedAt={startedAt} onOpen={()=>showPanel({command:'activity'})}/>}
         <SegmentedControl size="sm" label="Action mode" disabled={locked||busy} value={plan?'plan':'act'}
           onValueChange={v=>{if(!locked&&!busy)setup({plan:v==='plan'})}} items={[{value:'plan',label:'Plan'},{value:'act',label:'Act'}]}/>
         <button className="steer" aria-pressed={steer} onClick={()=>toggleSteer(!steer)} title="Steering can skip unstarted tools. It never grants permission."><span/>Steer</button>

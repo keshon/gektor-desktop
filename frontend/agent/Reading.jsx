@@ -1,7 +1,7 @@
 import React, {useState} from 'react'
 import {Thread, Turn, Stack, Step, Attachment} from '@ggary/react'
 import {Dock} from './Dock'
-import {Answer} from './Answer'
+import {Answer,UserTurn} from './Answer'
 
 const markers=[
   {id:'latency',label:'Почему вырос p95?',preview:'Похоже, замедлилась небольшая часть запросов.'},
@@ -9,19 +9,14 @@ const markers=[
   {id:'decision',label:'Стоит ли увеличивать таймаут?',preview:'Я бы пока оставил пять секунд и сравнил две группы проверок.'}
 ]
 
-export function Reading({hidden,editCurrent}){
-  const [workspace,setWorkspace]=useState('D:/Projects/lighthouse')
+export function Reading({hidden,editCurrent,workspace,setWorkspace}){
   const [refs,setRefs]=useState([])
   const [sent,setSent]=useState([])
   return <main hidden={hidden} lang="ru">
     <Thread label="Разбор задержки" markers={markers} jumpLabel="В конец"
-      composer={<Dock {...{workspace,setWorkspace,refs,setRefs,setSent,editCurrent}} active={false}/>}>
+      composer={<Dock {...{workspace,setWorkspace,refs,setRefs,setSent,editCurrent}}/>}>
       <article><Stack gap="loose">
-        <div id="latency"><Turn from="user" who="Вы" time="10:04">
-          <Stack>У нас в Сингапуре вырос p95, хотя медиана почти не изменилась. Как такое возможно? Прикладываю график.
-            <Attachment name="latency.png" preview="/latency.svg"/>
-          </Stack>
-        </Turn></div>
+        <div id="latency"><UserTurn who="Вы" time="10:04" attachment={<Attachment name="latency.png" preview="/latency.svg"/>}>У нас в Сингапуре вырос p95, хотя медиана почти не изменилась. Как такое возможно? Прикладываю график.</UserTurn></div>
         <Turn who="GEKTOR" time="10:05">
           <Answer>
             <p>Похоже, замедлилась небольшая часть запросов. Представь сотню запросов, отсортированных по времени ответа. Медиану определяют два в середине, а для <code>p95</code> при расчёте по ближайшему рангу важен девяносто пятый.</p>
@@ -35,7 +30,7 @@ export function Reading({hidden,editCurrent}){
             <p>Сначала я бы взял десять минут вокруг самого высокого пика. Для сравнения пригодится такой же интервал до него с похожим числом запросов.</p>
           </Answer>
         </Turn>
-        <div id="sample"><Turn from="user" who="Вы" time="10:08">А как это проверить по логам? Есть срез из трёх регионов.</Turn></div>
+        <div id="sample"><UserTurn who="Вы" time="10:08">А как это проверить по логам? Есть срез из трёх регионов.</UserTurn></div>
         <Turn who="GEKTOR" time="10:09">
           <Stack>
             <Step name="read_file" state="ok" argument="reports/regions.csv" duration={42} output={'region,p50_ms,p95_ms,samples\nSG,148,2180,1200\nJP,156,241,1200\nDE,139,220,1200'}/>
@@ -51,7 +46,7 @@ export function Reading({hidden,editCurrent}){
             </Answer>
           </Stack>
         </Turn>
-        <div id="decision"><Turn from="user" who="Вы" time="10:14">Тогда почему бы просто не поднять таймаут с пяти до десяти секунд? Что мы рискуем сломать?</Turn></div>
+        <div id="decision"><UserTurn who="Вы" time="10:14">Тогда почему бы просто не поднять таймаут с пяти до десяти секунд? Что мы рискуем сломать?</UserTurn></div>
         <Turn who="GEKTOR" time="10:15">
           <Answer>
             <p>Я бы пока оставил пять секунд. У нас есть свидетельство задержки до 2,18 секунды на уровне p95. Сколько запросов упирается в текущий лимит и что с ними произойдёт за дополнительные пять секунд, мы пока не знаем.</p>
@@ -67,7 +62,7 @@ export function Reading({hidden,editCurrent}){
             <p><strong>Критерий решения.</strong> Если удалось вернуть достаточно успешных проверок и очередь не выросла, можно оставить увеличенный лимит для Сингапура. Если прибавка мала, я бы вернулся к расписанию запусков и проверил, исчезнут ли пики при небольшом сдвиге старта.</p>
           </Answer>
         </Turn>
-        {sent.map((m,i)=><Turn key={i} from="user" who="Вы" time={m.time}>{m.value}</Turn>)}
+        {sent.map((m,i)=><UserTurn key={i} who="Вы" time={m.time}>{m.value}</UserTurn>)}
       </Stack></article>
     </Thread>
   </main>

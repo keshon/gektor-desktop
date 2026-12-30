@@ -1,0 +1,30 @@
+.activity-pill,.activity-open,.activity-open>span{display:inline-flex;align-items:center;flex:none}
+.activity-open{font-family:var(--ggarry-font-family-mono);font-size:var(--ggarry-font-size-xs);color:var(--ggarry-text-muted);background:transparent;border:0;border-radius:8px;cursor:pointer;padding:0 6px;min-height:28px;gap:6px}
+.activity-open [role=status]{font-weight:var(--ggarry-font-weight-semibold);letter-spacing:.025em}
+.activity-open small{font:inherit;font-variant-numeric:tabular-nums}
+.activity-open:hover{background:var(--ggarry-interaction-hover);color:var(--ggarry-text-default)}
+.activity-open:focus-visible{outline:2px solid var(--ggarry-focus-ring)}
+.draft:has(.activity-pill) .session-trigger strong{max-width:15ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@container composer (max-width:740px){.draft:has(.activity-pill) .location{display:none}}
+@container composer (max-width:680px){.activity-open small{display:none}}
+@container composer (max-width:555px){.draft:has(.activity-pill) .session-trigger strong{display:none}}
+@container composer (max-width:440px){.draft:has(.activity-pill) .session-trigger > [data-icon],.draft:has(.activity-pill) .session-trigger .reading svg{display:none}.activity-open{padding:0 4px}}
+.draft .location{border:0;padding:0}
+.draft .session-trigger{position:relative;margin-inline-start:6px;min-width:0}
+.draft .session-trigger::before,.activity-pill::after{content:"";height:14px;width:1px;background:var(--ggarry-border-default);flex:none}
+.draft .session-trigger::before{position:absolute;inset-inline-start:-6px}
+.activity-pill{gap:6px;margin-inline-end:6px;min-width:127px;justify-content:flex-end}
+@container composer (max-width:680px){
+ .activity-pill{min-width:81px;gap:2px;margin-inline-end:2px}
+}
+@container composer (max-width:440px){
+ .activity-pill{min-width:0}
+ .activity-pill::after,.draft .session-trigger::before{display:none}
+ .draft .session-trigger{margin:0}
+}
+
+@container composer (max-width:345px){
+ .draft:has(.queue-action) .activity-wave{display:none}
+ .draft:has(.queue-action) [data-part=toolbar]{gap:2px}
+ .draft:has(.queue-action) .session-trigger,.draft:has(.queue-action) .steer{padding-inline:3px}
+}

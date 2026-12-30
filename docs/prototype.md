@@ -1,6 +1,6 @@
 # Prototype walkthrough
 
-Use the sibling GGary checkout referenced by package.json. Run npm run assets there, then npm ci and npm run build here. The preview uses React. Keep shared behavior in GGary core and expose it through both React and Svelte.
+Use the sibling GGary checkout referenced by package.json. Run npm run assets there, then npm ci and npm run dev here. Use npm run build for the production entry. The preview uses React. Keep shared behavior in GGary core and expose it through both React and Svelte.
 
 | Route | Entry points | Check before replacing fixtures |
 | --- | --- | --- |
@@ -20,8 +20,8 @@ Check the three-column layout at 1440px, the collapsed inspector at 1024px and t
 
 - Probe timeout is the interactive fixture. Search the sidebar to stress the saved-session list. Other entries are lightweight previews with independent in-memory drafts.
 - Timeline filters jump to delegated calls, failures and reviews. The arrow beside a tool opens the inspector. Use Escape to close it. Review patch returns to the pending decision.
-- Type / or @ to browse the TUI command snapshot or workspace fixtures. Arrow keys move, Tab accepts, Escape dismisses. /steering on|off, /mode plan|act, /help, /usage, /model, /context and /reference have local previews. Other commands do not execute.
-- During the simulated run, Enter records a pending clarification and Tab queues the draft. Click a queued message to restore it. Nothing is delivered to a backend.
+- Type / or @ to browse the TUI command snapshot or workspace fixtures. Arrow keys move, Tab accepts, Escape dismisses. See the [Agent walkthrough and integration notes](agent-handoff.md) for all 39 local command previews.
+- During the simulated run, Enter records a pending clarification and Ctrl/Cmd+Enter queues the draft. Click a queued message to restore it. Nothing is delivered to a backend.
 - Apply or decline the patch to simulate an idle session. Use the model widget to change workspace or add an absolute read-only path. Paths are labels only. Refresh resets the mockup.
 
 Sessions are grouped by workspace. Search expands matching folders temporarily.

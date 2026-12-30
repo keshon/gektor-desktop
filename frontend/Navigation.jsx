@@ -20,7 +20,7 @@ export function Status({pending,onClick}) {
 
 saved.splice(2,0,{id:streaming,title:'Streaming demo',folder:0,day:'Today'})
 
-export function Sidebar({workspace,title,choose,decision,mobile,hide,sessions,createSession,manage}) {
+export function Sidebar({workspace,title,choose,decision,mobile,hide,sessions,createSession,manage,allowFork,onSettings}) {
   const [query,filter]=useState('')
   const [search,showSearch]=useState(false)
   const [collapsed,fold]=useState({})
@@ -52,13 +52,15 @@ export function Sidebar({workspace,title,choose,decision,mobile,hide,sessions,cr
             {(j===0 || !!rows[j-1].pinned!==!!row.pinned || (!row.pinned && rows[j-1].day!==row.day)) && <small className="day">{row.pinned?'Pinned':row.day}</small>}
             <NavRow label={row.title} current={row.id===title} onSelect={()=>choose(row.id)}
               indicator={row.id===current && decision==='pending' && <span className="signal" role="img" aria-label={pendingLabel} title={pendingLabel}/>}
-              actions={manage && <Manage row={row} manage={manage}/>}/>
+              actions={manage && <Manage row={row} manage={manage} allowFork={allowFork}/>}/>
           </React.Fragment>)}
         </NavSection>
       })}
       {!sessions.some(s=>s.title.toLowerCase().includes(query.toLowerCase())) && <small>{query?'No matches':'No saved sessions'}</small>}
     </nav>
-    <footer>{window.gektor?<small>Local agent</small>:<><Icon name="settings"/><small>Desktop preview</small></>}</footer>
+    <footer><small>{window.gektor?'Local agent':'Desktop preview'}</small>
+      {onSettings&&<Button size="sm" emphasis="minimal" onClick={()=>{hide?.();onSettings()}}><Icon name="settings"/>Settings</Button>}
+    </footer>
   </div>
 }
 
@@ -122,9 +124,10 @@ export function Timeline({decision,jump,calls,compact,density,setDensity,sent,ev
   </Popover>
 }
 
-export function Manage({row,manage,actions}){
+export function Manage({row,manage,actions,allowFork}){
   return <Menu label="Session actions" items={actions ?? [
     {value:'rename',label:'Rename'},
+    ...(allowFork?[{value:'fork',label:'Fork session'}]:[]),
     {value:'pin',label:row.pinned?'Unpin':'Pin'},
     {type:'separator'},
     {value:'delete',label:'Delete',destructive:true}

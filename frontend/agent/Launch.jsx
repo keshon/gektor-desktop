@@ -1,0 +1,117 @@
+import {Switch} from '@ggary/react'
+import {Pick,WorkspacePanel,GroupTitle} from './WorkspacePanel'
+import React,{useState} from 'react'
+import {Action,Field,Confirm,Facts} from './Panel'
+
+export const exampleProfile={Name:'Default',Provider:'OpenAI',Model:'GPT-5.4','Backend URL':'https://api.example.invalid/v1',Authentication:'Environment','Key variable':'OPENAI_API_KEY','Response tokens':'4096',Context:'64000',Vision:true}
+const sampling=['Temperature','Top P','Top K','Min P','Presence penalty','Repetition penalty']
+const choices={Provider:['OpenAI','Local','Anthropic'],Authentication:['None','Environment','Saved'], 'Proxy type':['','HTTP','HTTPS','SOCKS5'],'Reasoning effort':['','low','medium','high']}
+const toggles=['Vision','Share name','Reasoning summary']
+const positive=v=>/^[1-9]\d*$/.test(v)&&Number.isSafeInteger(+v)
+function validate(d,profiles,selected){
+  if(!d.Name.trim()||profiles.some((p,i)=>i!==selected&&p.Name===d.Name.trim()))return 'Choose a unique profile name.'
+  if(!d.Model.trim()||!URL.canParse(d['Backend URL'])||!/^https?:\/\//i.test(d['Backend URL']))return 'Enter a model and an HTTP or HTTPS backend URL.'
+  if(d.Authentication==='Environment'&&!/^[A-Za-z_][A-Za-z_0-9]*$/.test(d['Key variable']))return 'Enter an environment variable name.'
+  if(!positive(d['Response tokens'])||!(d.Context==='Auto'||positive(d.Context)&&+d.Context>=+d['Response tokens']))return 'Check response tokens and context size. Use Auto or a larger context.'
+  if(d['Proxy type']&&(!d['Proxy host']||!positive(d['Proxy port'])||+d['Proxy port']>65535))return 'Check the proxy host and port.'
+  for(const name of sampling){
+    const v=d[name]
+    if(v==null||v==='')continue
+    if(!v.trim()||!Number.isFinite(+v)||name!=='Presence penalty'&&+v<0||['Top P','Min P'].includes(name)&&+v>1||name==='Top K'&&!Number.isInteger(+v))return 'Invalid '+name
+  }
+}
+export function Launch({profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
+  const [selected,select]=useState(active)
+  const [draft,set]=useState(profiles[active])
+  const [confirm,ask]=useState(false)
+  const dirty=JSON.stringify(profiles[selected])!==JSON.stringify(draft)
+  const error=validate(draft,profiles,selected)
+  const pick=i=>{select(i);set(profiles[i]);ask(false)}
+  const change=k=>v=>set({...draft,[k]:v})
+  const [section,go]=useState('Model connection')
+  const [leaving,leave]=useState(false)
+  const sectionsList=['Model connection','Response settings','Identity and persona','Agent instructions','Network','Workspace','Profiles']
+  const description={
+    Network:'Leave the proxy unset to use the environment.',
+    Workspace:'Manage the working folder and read-only references for this session.'
+  }
+  const groups={
+    'Model connection':[
+      [null,['Provider','Model','Backend URL']],
+      ['Authentication',['Authentication','Key variable'],'Environment reads a named variable. Enter its name here, never the API key itself.'],
+      [null,['Vision']]
+    ],
+    'Response settings':[
+      ['Generation',['Response tokens','Context'],'Context includes the prompt and response. Use Auto for the model default.'],
+      ['Sampling',sampling,'Blank fields inherit server values. Entering zero explicitly overrides the default.'],
+      ['Reasoning',['Reasoning effort','Reasoning summary'],'Availability depends on the selected model.']
+    ],
+    'Identity and persona':[[null,['Your name','Share name']],[null,['Persona']]],
+    'Agent instructions':[[null,['Prompt preset','System prompt']],[null,['Post-history directive']]],
+    Network:[[null,['Proxy type',...(draft['Proxy type']?['Proxy host','Proxy port']:[])]]]
+  }
+  const switches={
+    Vision:['Image attachments','Allow images in messages sent to this model.'],
+    'Share name':['Share name','Include your name in requests to the model.'],
+    'Reasoning summary':['Reasoning summary','Request a short summary when the model supports it.']
+  }
+  function renderField(k){
+    if(k==='Key variable'&&draft.Authentication!=='Environment')return null
+    if(toggles.includes(k)){
+      const [title,note]=switches[k]
+      return <div key={k} className="wide work-switch">
+        <div>{title}<small>{note}</small></div>
+        <Switch aria-label={title} checked={!!draft[k]} onCheckedChange={change(k)}/>
+      </div>
+    }
+    const hints={'Post-history directive':'Extra instructions added after the conversation history.',Persona:'Describe the tone and style you prefer.'}
+    if(['System prompt','Persona','Post-history directive'].includes(k))return <label className="wide op-field" key={k}>{k}
+      <textarea placeholder={hints[k]} value={draft[k]??''} onChange={e=>change(k)(e.target.value)}/></label>
+    const props={label:k==='Authentication'?'Method':k,value:draft[k]??'',set:change(k)}
+    const inherit=sampling.includes(k)
+    return <div key={k} className={['Backend URL','Prompt preset','Your name','Proxy type'].includes(k)?'wide':''}>
+      {choices[k]?<Pick {...props} options={choices[k]}/>:<Field {...props} placeholder={inherit?'Inherit':undefined}/>}
+    </div>
+  }
+  function apply(){
+    const saved={...draft,Name:draft.Name.trim()}
+    onSave(selected,saved)
+    if(selected<0)select(profiles.length)
+    set(saved)
+  }
+  const edited=selected<0?'New profile':profiles[selected].Name
+  const tools=<Pick label="Profile" value={edited} set={name=>pick(profiles.findIndex(p=>p.Name===name))}
+    disabled={dirty} options={[...profiles.map(p=>p.Name),...(selected<0?['New profile']:[])]}/>
+  const footer=leaving?<Confirm message="Discard unsaved changes?" cancel={()=>leave(false)} accept={close} action="Discard & close"/>:<>
+    {error&&<small role="alert">{error}</small>}
+    {blocked&&(dirty||active!==selected)&&<small>Finish the turn and stop background jobs before saving.</small>}
+    <div className="op-actions">
+      <small className="work-active">Active <b>{profiles[active].Name}</b> · {profiles[active].Model}</small>
+      {dirty&&<Action onClick={()=>pick(selected<0?active:selected)}>Discard</Action>}
+      {dirty||active!==selected?<Action primary disabled={blocked||!!error} onClick={apply}>{dirty?'Save & restart':'Activate & restart'}</Action>:<Action emphasis="medium" onClick={close}>Done</Action>}
+    </div>
+  </>
+  return <WorkspacePanel title="Launch settings" icon="settings" current={section} sections={sectionsList} select={s=>{ask(false);go(s)}} tools={tools}
+    subtitle={description[section]} footer={footer} close={()=>dirty?leave(true):close()}>
+    {section==='Workspace'?<>
+      <Facts rows={{Folder:workspace}}/>
+      <div><Action emphasis="medium" disabled={dirty||blocked} onClick={onWorkspace}>Manage folders</Action></div>
+      {(dirty||blocked)&&<small>Save or discard changes and finish active jobs first.</small>}
+    </>:section==='Profiles'?<>
+      <Field label="Profile name" value={draft.Name} set={change('Name')}/>
+      <div className="op-actions">
+        <Action emphasis="medium" disabled={dirty||blocked} onClick={()=>{select(-1);set({...draft,Name:draft.Name+' copy'})}}>Duplicate</Action>
+        <Action disabled={blocked||dirty||!active} onClick={()=>{onActivate(0);pick(0)}}>Follow default</Action>
+        <Action destructive disabled={blocked||dirty||active===selected||selected===0} onClick={()=>ask(true)}>Delete</Action>
+      </div>
+      {confirm&&<Confirm message={'Delete '+draft.Name+'?'} cancel={()=>ask(false)} accept={()=>{onRemove(selected);select(active>selected?active-1:active);set(profiles[active]);ask(false)}} action="Delete"/>}
+    </>:groups[section].map(([title,keys,hint])=>
+      <div className="work-group" data-group={title} key={keys[0]}>
+        {title&&<GroupTitle hint={hint}>{title}</GroupTitle>}
+        <div className="work-fields">
+          {keys.map(renderField)}
+          {title==='Authentication'&&draft.Authentication==='Saved'&&<small>Saved key · ••••••••</small>}
+        </div>
+      </div>)}
+  </WorkspacePanel>
+}
