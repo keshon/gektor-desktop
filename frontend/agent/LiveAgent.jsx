@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react'
 import {LiveThread} from './LiveThread'
-import {Operator} from './Operator'
+import {LivePanel} from './LivePanel'
 import {LiveDock} from './LiveDock'
 
 import {Sidebar,EditSession} from '../Navigation'
@@ -15,7 +15,7 @@ async function history(session_id) {
   for (let start=1;;) {
     const {rows,total} = await request('session.open',{session_id,start,count:10})
     for (const row of rows || []) {
-      if (row.role==='system' || (row.role==='user' && row.text?.startsWith('[harness]'))) continue
+      if(row.role==='user' && row.text?.startsWith('[harness]')) row.role='system'
       let {text='',next_offset}=row
       while (next_offset) {
         const page=await request('session.open',{session_id,start:row.id,count:1,offset:next_offset})
@@ -64,6 +64,13 @@ export function LiveAgent({Workflows}) {
   const [sessions,list]=useState([])
   const [panel,showPanel]=useState(null)
   const [stats,measure]=useState({state:'Idle'})
+  const [failed,retry]=useState(null)
+  const drafts=useRef(new Map())
+  const [queue,queueDrafts]=useState([])
+  const [files,attach]=useState([])
+  const [images,attachImages]=useState([])
+  const [view,setView]=useState({labels:true,sys:false,details:0})
+  const prepare=v=>draft(old=>[old,'Use memory_save to save one concise fact from this conversation. Tell me exactly what you saved. My request: '+v].filter(Boolean).join('\n'))
   const [limit,setLimit]=useState(0)
   const [editing,edit]=useState(null)
   const [id,select]=useState('')
@@ -72,6 +79,7 @@ export function LiveAgent({Workflows}) {
   const [error,warn]=useState('')
   const [busy,lock]=useState(false)
   const [run,startRun]=useState('')
+  const activeSession=useRef(null)
   const pendingReview=useRef(null)
   const [gate,ask]=useState(null)
   const [reply,answer]=useState('')
@@ -91,15 +99,19 @@ export function LiveAgent({Workflows}) {
     const saved=await request('library')
     list((saved||[]).map(s=>({id:s.session_id,pinned:!!s.pinned,title:s.title||s.session_id,workspace:s.workspace,day:new Date(s.updated).toLocaleDateString()})))
   }
-  function reset(next='',messages=[]) {
-    measure({state:'Idle'}); setLimit(0); select(next); update(messages); draft(''); meter([]); branch(false); renew(n=>n+1)
+  function reset(next='',messages=[],folder=workspace) {
+    const key=id||workspace
+    if(key)drafts.current.set(key,{text:/^\/(new|delete|workspace|history|sessions)(\s|$)/.test(text)?'':text,images,files,queue,limit,usage,failed})
+    const saved=drafts.current.get(next||folder)
+    queueDrafts(saved?.queue||[]);attach(saved?.files||[])
+    retry(saved?.failed);attachImages(saved?.images||[]);measure({state:'Idle'}); setLimit(saved?.limit||0); select(next); update(messages); draft(saved?.text||''); meter(saved?.usage||[]); branch(false); renew(n=>n+1)
   }
   async function setup(options) {
     lock(true); warn('')
     try {
       const current=await request(options?.reference?'reference':options?.steps!=null?'steps':'settings',options)
       configure(current)
-      if (workspace!==current.workspace) { reset(); list([]); backend({model:'GEKTOR'}) }
+      if (workspace!==current.workspace) { reset("",[],current.workspace); list([]); backend({model:'GEKTOR'}) }
       await refresh()
     } catch(e) { report(e) }
     finally { lock(false) }
@@ -109,7 +121,7 @@ export function LiveAgent({Workflows}) {
     const next=await request('selectSession',{id:row.id})
     configure(next)
     backend({model:'GEKTOR'})
-    reset()
+    reset("",[],next.workspace)
   }
   async function choose(next) {
     if (busy) return
@@ -127,7 +139,7 @@ export function LiveAgent({Workflows}) {
     window.addEventListener('hashchange',route)
     const off=subscribe(e=>{
       switch(e.event) {
-        case 'run_start': measure({started:Date.now(),state:'Running',calls:0,steps:0}); startRun(e.run_id); select(e.session_id); break
+        case 'run_start': activeSession.current=e.session_id; measure({started:Date.now(),state:'Running',calls:0,steps:0}); startRun(e.run_id); select(e.session_id); break
         case 'backend': backend({model:e.model?.split(/[\\/]/).pop() || 'GEKTOR',context_limit:e.context_limit}); break
         case 'progress':
           if(e.phase==='prefill') status('Reading '+e.processed+' / '+e.prompt)
@@ -175,8 +187,8 @@ export function LiveAgent({Workflows}) {
     try { await request(method,{run_id:run,...params}); return true }
     catch(e) { if(method==='respond')pendingReview.current=null; report(e); return false }
   }
-  async function send(freshTask) {
-    const task=(freshTask ?? (gate?reply:text)).trim()
+  async function send(freshTask,again) {
+    const task=again?.task??(freshTask ?? (gate?reply:text)).trim()
     if(!task || !workspace) return
     if(run) {
       if(gate && gate.kind!=='ask_user') return
@@ -186,12 +198,16 @@ export function LiveAgent({Workflows}) {
       return
     }
     if(busy) return
-    meter([])
-    lock(true); warn(''); draft(''); status('Starting'); branch(false)
-    update(old=>[...old,{role:'user',text:task,time:clock()}])
+    activeSession.current=null
+    const payload=again||{task,images,session_id:freshTask?'':id,fork}
+    retry(null)
+    if(!again){attachImages([]);attach([])}
+    if(!id)drafts.current.delete(workspace)
+    lock(true); warn(''); if(!again)draft(''); status('Starting'); branch(false)
+    if(!again)update(old=>[...old,{role:'user',text:task,time:clock()}])
     try {
-      const session_id=freshTask?'':id
-      const result=await request(session_id?(fork?'session.fork':'session.resume'):'run',{session_id,task})
+      const {session_id}=payload
+      const result=await request(session_id?(payload.fork?'session.fork':'session.resume'):'run',{session_id,task:payload.resume?'':task,images:payload.resume?[]:payload.images})
       measure(old=>({...old,state:'Completed',ended:Date.now()}))
       select(result.session_id)
       update(old=>{
@@ -201,6 +217,10 @@ export function LiveAgent({Workflows}) {
         return last?.role==='assistant'?[...old.slice(0,-1),answer]:[...old,answer]
       })
     } catch(e) {
+      if(!String(e).includes('context canceled')){
+        const saved=activeSession.current
+        retry(saved?{task,session_id:saved,resume:true}:payload)
+      }
       measure(old=>({...old,state:'Interrupted',ended:Date.now()}))
       report(e)
       update(old=>old.map(r=>r.streaming?{...r,streaming:false}:r))
@@ -217,7 +237,7 @@ export function LiveAgent({Workflows}) {
     try {
       await activate(row)
       await request('session.'+row.action,{session_id:row.id,...params})
-      if(row.action==='delete' && row.id===id) reset()
+      if(row.action==='delete'){if(row.id===id)reset();drafts.current.delete(row.id)}
       await refresh()
     } catch(e) { report(e) }
     finally { edit(null); lock(false) }
@@ -240,16 +260,16 @@ export function LiveAgent({Workflows}) {
   const createSession=task=>{reset();warn('');if(typeof task==='string' && task)send(task)}
   const title=current?.title || rows[0]?.text || 'New session'
   const [details,showDetails]=useState(false)
-  const composer=<LiveDock details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
+  const composer=<LiveDock {...{queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
   return <>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">
-      <div className="desktop-nav" inert={busy}><Sidebar onSettings={()=>showDetails(true)} workspace={workspace||''} sessions={sessions} title={id}
+      <div className="desktop-nav" inert={busy}><Sidebar onSettings={()=>showPanel({command:'settings'})} workspace={workspace||''} sessions={sessions} title={id}
         choose={choose} manage={manage} createSession={createSession}/></div>
-      {panel && <Operator {...{panel,settings,setup,busy,launch,usage,stats,progress,error,compact}} close={()=>showPanel(null)}/>}
+      {panel && <LivePanel key={panel.command} changed={()=>backend({model:'GEKTOR'})} folders={()=>{showPanel(null);showDetails(true)}} {...{prepare,showPanel,limit,setLimit,sessions,choose,rows,current,panel,settings,setup,busy,launch,usage,stats,progress,error,compact}} close={()=>showPanel(null)}/>}
       {editing && <EditSession row={editing} close={()=>edit(null)} save={title=>changeSession(editing,{title})}
         remove={()=>changeSession(editing,{confirm:true})}/>}
-      <LiveThread key={revision} {...{rows,title,workspace,composer,gate,control,busy,fork,branch,workflow}}
+      <LiveThread view={view} key={revision} {...{rows,title,workspace,composer,gate,control,busy,fork,branch,workflow}}
         current={current} manage={manage} browse={()=>setup({browse:true})}/>
     </div></div>
   </>

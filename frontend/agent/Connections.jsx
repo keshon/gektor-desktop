@@ -2,7 +2,7 @@ import React,{useState} from 'react'
 import {Action,Field,Confirm,Facts} from './Panel'
 import {FileReview} from './Operator'
 
-export function Servers({rows,change,connect,pending,error,blocked}){
+export function Servers({manage,rows,change,connect,pending,error,blocked}){
   const [name,choose]=useState(rows[0]?.name)
   const [form,set]=useState(null)
   const [message,report]=useState('')
@@ -10,7 +10,13 @@ export function Servers({rows,change,connect,pending,error,blocked}){
   const item=rows.find(s=>s.name===name)??rows[0]
   const lock=blocked||!!pending
   function edit(next){set(next);report('');ask(false)}
-  function save(){
+  async function save(){
+    if(manage){
+      const ok=await manage(form.import?{action:'import',import:form.text}:{action:'save',id:form.previous,
+        server:{id:form.name.trim(),description:form.name.trim(),url:form.url,command:form.command? [form.command,...(form.args||[])]:undefined}})
+      if(ok){choose(form.name);edit(null)}
+      return
+    }
     try{
       const data=form.import?JSON.parse(form.text).mcpServers:{[form.name.trim()]:form}
       if(!data||typeof data!=='object'||Array.isArray(data)||!Object.keys(data).length)throw Error()
@@ -28,14 +34,14 @@ export function Servers({rows,change,connect,pending,error,blocked}){
     }catch{report('Invalid configuration. Use unique names and a command or a clean HTTP URL without credentials.')}
   }
   if(form)return <>
-    {form.import?<><small>Use a fixture only. Only names and endpoints or command names are retained.</small>
+    {error&&<div role="alert">{error}</div>}{form.import?<><small>{manage?'Import MCP configuration. Review commands before enabling.':'Use a fixture only. Only names and endpoints or command names are retained.'}</small>
       <input type="file" accept=".json" aria-label="Import JSON file" onChange={async e=>{
         const file=e.target.files[0];if(!file)return
         try{if(file.size>100000)throw Error();set({...form,text:await file.text()})}catch{report('Choose a readable JSON file under 100 KB.')}
       }}/>
       <label className="op-field">Server JSON<textarea value={form.text} onChange={e=>set({...form,text:e.target.value})}/></label>
     </>:<>
-      <Field label="Server name" value={form.name} set={name=>set({...form,name})}/>
+      <Field disabled={!!manage&&!!form.previous} label="Server name" value={form.name} set={name=>set({...form,name})}/>
       <Field label="Transport" value={form.command!==undefined&&!form.url?'Command':'HTTP'} options={['HTTP','Command']} set={v=>set({...form,url:'',command:v==='Command'?'':undefined})}/>
       {form.command!==undefined&&!form.url?<Field label="Command name" value={form.command} set={command=>set({...form,command})}/>:<Field label="Server URL" value={form.url} set={url=>set({...form,url})}/>}
     </>}
@@ -45,7 +51,7 @@ export function Servers({rows,change,connect,pending,error,blocked}){
   return <>
     <div className="op-actions">
       <Action primary disabled={lock} onClick={()=>edit({name:'',url:''})}>Add server</Action>
-      <Action disabled={lock} onClick={()=>edit({import:true,text:'{"mcpServers":{"notes":{"command":"notes-demo"}}}'})}>Import file or JSON</Action>
+      <Action disabled={lock} onClick={()=>edit({import:true,text:manage?'': '{"mcpServers":{"notes":{"command":"notes-demo"}}}'})}>Import file or JSON</Action>
     </div>
     {blocked&&<small>Finish the current run before changing connections.</small>}
     {rows.map(s=><button className="op-row" key={s.name} aria-pressed={s===item} onClick={()=>{choose(s.name);ask(false)}}>
@@ -53,11 +59,11 @@ export function Servers({rows,change,connect,pending,error,blocked}){
     {!item?<small>No servers configured.</small>:<div className="op-card">
       <Facts rows={{Server:item.name,Configured:item.url||item.command,Tools:item.connected?item.tools.join(', '):'Connect to discover tools'}}/>
       <div className="op-actions">
-        <Action disabled={lock} onClick={()=>edit({...item,previous:item.name,command:item.url?undefined:item.command})}>Edit</Action>
+        <Action disabled={lock||item.bundled} onClick={()=>edit({...item,previous:item.name,command:item.url?undefined:item.command})}>Edit</Action>
         <Action disabled={lock} onClick={()=>change(rows.map(s=>s===item?{...s,enabled:!s.enabled,connected:false}:s))}>{item.enabled?'Disable':'Enable'}</Action>
         <Action disabled={lock||!item.enabled} primary onClick={()=>connect(item)}>{item.connected?'Reconnect':'Connect'}</Action>
-        {item.connected&&<Action disabled={lock} onClick={()=>change(rows.map(s=>s===item?{...s,connected:false}:s))}>Disconnect</Action>}
-        <Action disabled={lock} onClick={()=>ask(true)}>Remove</Action>
+        {item.error&&<small role="alert">{item.error}</small>}{item.connected&&<Action disabled={lock} onClick={()=>change(rows.map(s=>s===item?{...s,connected:false}:s))}>Disconnect</Action>}
+        <Action disabled={lock||item.bundled} onClick={()=>ask(true)}>Remove</Action>
       </div>
       {deleting&&<Confirm message={'Remove '+item.name+'?'} cancel={()=>ask(false)} accept={()=>{if(!lock)change(rows.filter(s=>s!==item));ask(false)}} action="Remove server"/>}
     </div>}
@@ -87,7 +93,7 @@ export function Preferences({kind,value,change,blocked}){
 export function Jobs({jobs,stop}){
   const [target,select]=useState(null)
   return jobs.length?jobs.map(job=><div className="op-card" key={job.id}>
-    <Facts rows={{Job:job.name,Status:job.running?'Running':'Stopped',Output:job.output}}/>
+    <Facts rows={{Job:job.name,Status:job.status||(job.running?'Running':'Stopped'),Output:job.output}}/>
     {job.running&&(target===job.id?<Confirm message="Stop this managed job?" action="Stop job" accept={()=>{stop(job.id);select(null)}} cancel={()=>select(null)}/>:<Action onClick={()=>select(job.id)}>Stop process</Action>)}
   </div>):<small>No managed processes.</small>
 }

@@ -27,7 +27,7 @@ export function Panel({title,close,children,back}){
   return <dialog ref={ref} className="agent-panel" aria-label={title} onCancel={e=>{e.preventDefault();close()}}>
     <div className="op-head">
       {back&&<Action iconOnly aria-label="All commands" onClick={back}><Icon name="arrow-left"/></Action>}
-      <strong>{title}</strong><small>Preview</small>
+      <strong>{title}</strong>{import.meta.env.DEV&&<small>Preview</small>}
       <Action iconOnly aria-label="Close" onClick={close}><Icon name="close"/></Action>
     </div>
     <div className="op-body" data-gg-scroll="">{children}</div>

@@ -26,12 +26,20 @@ export function CommandList({run,reason}){
   </>
 }
 
-export function SessionSearch({rows,initial,choose}){
+export function SessionSearch({rows,initial,choose,search}){
   const [query,filter]=useState(initial)
-  const results=rows.filter(r=>[r.title,r.task,r.summary].some(v=>v?.toLowerCase().includes(query.toLowerCase())))
+  const [hits,setHits]=useState([])
+  const [error,warn]=useState('')
+  React.useEffect(()=>{
+    if(!search||!query)return
+    let stale=false;setHits([]);warn("")
+    const timer=setTimeout(()=>search(query).then(v=>{if(!stale)setHits(v||[])}).catch(e=>{if(!stale)warn(String(e))}),200)
+    return ()=>{stale=true;clearTimeout(timer)}
+  },[query])
+  const results=rows.filter(r=>[r.title,r.task,r.summary].some(v=>v?.toLowerCase().includes(query.toLowerCase()))||(query&&hits.includes(r.id)))
   return <>
     <Field label="Search saved sessions" value={query} set={filter} onKeyDown={e=>{if(e.key==='Enter'&&results.length)choose(results[0].id)}}/>
-    <small>Search conversation titles and archived text. Timeline searches this thread.</small>
+    {error&&<small role="alert">{error}</small>}<small>Search conversation titles and archived text. Timeline searches this thread.</small>
     <div>{results.map(r=><button key={r.id} className="op-row" onClick={()=>choose(r.id)}><span>{r.title}<small>{r.task||r.summary||r.day}</small></span>{r.pinned?'Pinned':''}</button>)}
       {!results.length&&<small>No sessions found.</small>}</div>
   </>

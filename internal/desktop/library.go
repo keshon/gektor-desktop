@@ -16,6 +16,10 @@ func (a *Agent) Library(ctx context.Context) (json.RawMessage, error) {
 	return rpc.Library(ctx, a.binary)
 }
 
+func (a *Agent) Search(ctx context.Context, query string) (json.RawMessage, error) {
+	return rpc.Search(ctx, a.binary, query)
+}
+
 // SelectSession resolves the stored workspace from the ID instead of trusting
 // a path supplied by the renderer. The server verifies ownership again on open.
 func (a *Agent) SelectSession(ctx context.Context, id string) (Settings, error) {

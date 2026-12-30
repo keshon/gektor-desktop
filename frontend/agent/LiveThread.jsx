@@ -53,7 +53,7 @@ const markdown = {
   }
 }
 
-function Response({parts,older,density,selected,inspect}) {
+function Response({view,parts,older,density,selected,inspect}) {
   const blocks=[]
   for (const part of parts) {
     if(part.role==='review'){
@@ -69,7 +69,7 @@ function Response({parts,older,density,selected,inspect}) {
     if(!Array.isArray(block)) return block
     const trace=block.map(p=>p.call?
       <Tool key={p.id} call={p.call} inspect={inspect} selected={selected}/>:
-      <div id={p.id} key={p.id}><Thinking streaming={p.streaming}>{p.text}</Thinking></div>)
+      <div id={p.id} key={p.id}> {p.role==='system'?<small>SYS {p.text}</small>:<Thinking key={view.details} defaultOpen={view.details===1} streaming={p.streaming}>{p.text}</Thinking>}</div>)
     const tools=block.filter(p=>p.call)
     if(!older || !tools.length) return <div key={i} data-gg-trace=""><Stack gap="none">{trace}</Stack></div>
     const failed=tools.filter(p=>p.call.error).length
@@ -80,13 +80,13 @@ function Response({parts,older,density,selected,inspect}) {
   })}</Stack>
 }
 
-export function LiveThread({rows,title,workspace,browse,composer,gate,control,busy,current,manage,fork,branch,workflow}) {
+export function LiveThread({view,rows,title,workspace,browse,composer,gate,control,busy,current,manage,fork,branch,workflow}) {
   const [density,setDensity]=useState('Standard')
   const [panel,show]=useState(null)
   const [width,resize]=useState(window.innerWidth)
   const narrow=width<=1220
   const drawer=useRef(null),origin=useRef(null),toggle=useRef(null)
-  const {turns,events,calls}=conversation(rows,busy)
+  const {turns,events,calls}=conversation(rows.filter(r=>(view.sys||r.role!=="system")&&(view.details!==2||r.role!=="reasoning")),busy)
   const selected=calls.find(c=>c.id===panel)
   if(gate) events.push({id:'review',label:gate.kind,group:'Reviews',detail:gate.prompt,kind:'review'})
   useEffect(()=>{
@@ -147,14 +147,14 @@ export function LiveThread({rows,title,workspace,browse,composer,gate,control,bu
     </header>
     <main data-gg-scroll="" onKeyDown={e=>{if(e.key==='Escape'&&panel)close()}}>
       <Thread label="GEKTOR conversation" markers={events} onMarkerSelect={jump} jumpTarget={gate?'review':undefined} jumpLabel={gate?'Review':'Latest'} composer={composer}>
-        <article>{!rows.length?<div className="welcome">
+        <article data-labels={view.labels}>{!rows.length?<div className="welcome">
           <img src="./gektor.png" width="56" alt=""/>
           <h2>{workspace?'What shall we work on?':'Choose a workspace'}</h2>
           {workspace?<small>{workspace}</small>:<Button disabled={busy} onClick={browse}>Open folder</Button>}
         </div>:<Stack gap="loose">
           {turns.map((t,i)=>t.user?<div key={t.id} id={t.id}><UserTurn who="You" time={t.time}>{t.parts[0].text}</UserTurn></div>:
             <div className={i<turns.length-1?'past':undefined} key={t.id}><Turn who="GEKTOR" time={t.time} streaming={t.parts.at(-1).streaming}>
-              <Response parts={t.parts} older={i<turns.length-1} {...{density,selected,inspect}}/>
+              <Response view={view} parts={t.parts} older={i<turns.length-1} {...{density,selected,inspect}}/>
             </Turn></div>)}
           {gate && <div id="review"><Review gate={gate} control={control}/></div>}
         </Stack>}</article>

@@ -39,6 +39,17 @@ Use `/processes` to inspect output and stop a process started by this agent.
 Stop running processes before switching folders or changing launch settings.
 Use `/permissions` to check a tool and path against the current rules.
 
+## Agent commands
+
+Open Settings to select a launch profile. Duplicate a built-in profile before
+saving edits. The selection lasts for this Desktop process. Saved profiles,
+network proxy, memory, MCP servers and media preferences are shared with GEKTOR.
+Blank sampling fields inherit server settings. Zero is an explicit value.
+
+Use `/history query` to search saved conversations, `/memory` to manage facts,
+and `/retry` to resume a failed turn. Drafts are held in memory while switching
+sessions. During review, Enter queues text. Use the review buttons to decide.
+
 ## Code map
 
 - `cmd/build` builds the frontend, GEKTOR and the Wails v3 host.

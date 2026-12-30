@@ -20,7 +20,7 @@ function validate(d,profiles,selected){
     if(!v.trim()||!Number.isFinite(+v)||name!=='Presence penalty'&&+v<0||['Top P','Min P'].includes(name)&&+v>1||name==='Top K'&&!Number.isInteger(+v))return 'Invalid '+name
   }
 }
-export function Launch({profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
+export function Launch({vision,providers,live,errorMessage,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
   const [selected,select]=useState(active)
   const [draft,set]=useState(profiles[active])
   const [confirm,ask]=useState(false)
@@ -32,7 +32,7 @@ export function Launch({profiles,active,blocked,onSave,onRemove,onActivate,works
   const [leaving,leave]=useState(false)
   const sectionsList=['Model connection','Response settings','Identity and persona','Agent instructions','Network','Workspace','Profiles']
   const description={
-    Network:'Leave the proxy unset to use the environment.',
+    Network:live?'Proxy settings apply to all GEKTOR launches.':'Leave the proxy unset to use the environment.',
     Workspace:'Manage the working folder and read-only references for this session.'
   }
   const groups={
@@ -51,7 +51,7 @@ export function Launch({profiles,active,blocked,onSave,onRemove,onActivate,works
     Network:[[null,['Proxy type',...(draft['Proxy type']?['Proxy host','Proxy port']:[])]]]
   }
   const switches={
-    Vision:['Image attachments','Allow images in messages sent to this model.'],
+    Vision:['Image attachments',live?'Reported by the active backend.':'Allow images in messages sent to this model.'],
     'Share name':['Share name','Include your name in requests to the model.'],
     'Reasoning summary':['Reasoning summary','Request a short summary when the model supports it.']
   }
@@ -61,7 +61,7 @@ export function Launch({profiles,active,blocked,onSave,onRemove,onActivate,works
       const [title,note]=switches[k]
       return <div key={k} className="wide work-switch">
         <div>{title}<small>{note}</small></div>
-        <Switch aria-label={title} checked={!!draft[k]} onCheckedChange={change(k)}/>
+        {live&&k==="Vision"?<small>{active===selected?vision:'Check after activation'}</small>:<Switch aria-label={title} disabled={live&&k==="Vision"} checked={!!draft[k]} onCheckedChange={change(k)}/>}
       </div>
     }
     const hints={'Post-history directive':'Extra instructions added after the conversation history.',Persona:'Describe the tone and style you prefer.'}
@@ -70,12 +70,12 @@ export function Launch({profiles,active,blocked,onSave,onRemove,onActivate,works
     const props={label:k==='Authentication'?'Method':k,value:draft[k]??'',set:change(k)}
     const inherit=sampling.includes(k)
     return <div key={k} className={['Backend URL','Prompt preset','Your name','Proxy type'].includes(k)?'wide':''}>
-      {choices[k]?<Pick {...props} options={choices[k]}/>:<Field {...props} placeholder={inherit?'Inherit':undefined}/>}
+      {choices[k]?<Pick {...props} options={live&&k==='Provider'?providers:choices[k]}/>:<Field {...props} placeholder={inherit?'Inherit':undefined}/>}
     </div>
   }
-  function apply(){
+  async function apply(){
     const saved={...draft,Name:draft.Name.trim()}
-    onSave(selected,saved)
+    if(await onSave(selected,saved)===false)return
     if(selected<0)select(profiles.length)
     set(saved)
   }
@@ -83,7 +83,7 @@ export function Launch({profiles,active,blocked,onSave,onRemove,onActivate,works
   const tools=<Pick label="Profile" value={edited} set={name=>pick(profiles.findIndex(p=>p.Name===name))}
     disabled={dirty} options={[...profiles.map(p=>p.Name),...(selected<0?['New profile']:[])]}/>
   const footer=leaving?<Confirm message="Discard unsaved changes?" cancel={()=>leave(false)} accept={close} action="Discard & close"/>:<>
-    {error&&<small role="alert">{error}</small>}
+    {errorMessage&&<small role="alert">{errorMessage}</small>}{error&&<small role="alert">{error}</small>}
     {blocked&&(dirty||active!==selected)&&<small>Finish the turn and stop background jobs before saving.</small>}
     <div className="op-actions">
       <small className="work-active">Active <b>{profiles[active].Name}</b> · {profiles[active].Model}</small>
@@ -100,11 +100,11 @@ export function Launch({profiles,active,blocked,onSave,onRemove,onActivate,works
     </>:section==='Profiles'?<>
       <Field label="Profile name" value={draft.Name} set={change('Name')}/>
       <div className="op-actions">
-        <Action emphasis="medium" disabled={dirty||blocked} onClick={()=>{select(-1);set({...draft,Name:draft.Name+' copy'})}}>Duplicate</Action>
+        <Action emphasis="medium" disabled={(dirty&&!live)||blocked||selected<0} onClick={()=>{select(-1);set({...draft,Name:draft.Name+' copy'})}}>Duplicate</Action>
         <Action disabled={blocked||dirty||!active} onClick={()=>{onActivate(0);pick(0)}}>Follow default</Action>
         <Action destructive disabled={blocked||dirty||active===selected||selected===0} onClick={()=>ask(true)}>Delete</Action>
       </div>
-      {confirm&&<Confirm message={'Delete '+draft.Name+'?'} cancel={()=>ask(false)} accept={()=>{onRemove(selected);select(active>selected?active-1:active);set(profiles[active]);ask(false)}} action="Delete"/>}
+      {confirm&&<Confirm message={'Delete '+draft.Name+'?'} cancel={()=>ask(false)} accept={async()=>{if(await onRemove(selected)===false)return;select(active>selected?active-1:active);set(profiles[active]);ask(false)}} action="Delete"/>}
     </>:groups[section].map(([title,keys,hint])=>
       <div className="work-group" data-group={title} key={keys[0]}>
         {title&&<GroupTitle hint={hint}>{title}</GroupTitle>}

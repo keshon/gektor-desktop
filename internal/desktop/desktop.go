@@ -27,9 +27,10 @@ type Settings struct {
 }
 
 type Agent struct {
-	binary string
-	ask    string
-	flags  []string
+	binary  string
+	ask     string
+	flags   []string
+	profile string
 
 	// mu serializes workspace changes and run admission across Wails calls.
 	mu       sync.Mutex
@@ -116,7 +117,7 @@ func (a *Agent) PickFile() (string, error) {
 }
 
 // Reference adds a directory via the native picker or revokes a listed grant.
-func (a *Agent) Reference(remove string) (Settings, error) {
+func (a *Agent) Reference(remove, initial string) (Settings, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.busy || a.closed || a.settings.Workspace == "" {
@@ -126,6 +127,12 @@ func (a *Agent) Reference(remove string) (Settings, error) {
 	if remove == "" {
 		dialog := application.Get().Dialog.OpenFile()
 		dialog.SetTitle("Grant read-only reference access")
+		if initial != "" {
+			if !filepath.IsAbs(initial) {
+				initial = filepath.Join(a.settings.Workspace, initial)
+			}
+			dialog.SetDirectory(filepath.Clean(initial))
+		}
 		dialog.CanChooseDirectories(true)
 		dialog.CanChooseFiles(false)
 		path, err := dialog.PromptForSingleSelection()
@@ -205,9 +212,11 @@ func (a *Agent) Configure(browse bool, plan, review *bool) (Settings, error) {
 func (a *Agent) Request(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
 	running := false
 	switch method {
+	case "profiles":
+		return a.launchChange(ctx, params)
 	case "run", "session.resume", "session.fork":
 		running = true
-	case "process.list", "process.inspect", "process.stop", "permission.list", "permission.check", "agent.status", "tools.list", "memory.list", "input.list", "input.edit", "input.remove":
+	case "tools.preferences", "mcp.manage", "spend.manage", "process.list", "process.inspect", "process.stop", "permission.list", "permission.check", "agent.status", "tools.list", "memory.list", "memory.manage", "input.list", "input.edit", "input.remove":
 	case "session.compact", "session.list", "session.open", "session.rename", "session.pin", "session.delete", "respond", "cancel", "input.submit", "input.steering":
 	default:
 		return nil, fmt.Errorf("unsupported method %q", method)
@@ -223,6 +232,27 @@ func (a *Agent) Request(ctx context.Context, method string, params json.RawMessa
 			a.busy = false
 			a.mu.Unlock()
 		}()
+	}
+	if method == "spend.manage" || method == "tools.preferences" {
+		var q struct{ Confirm bool }
+		if err := json.Unmarshal(params, &q); err != nil {
+			return nil, err
+		}
+		if q.Confirm {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			if a.busy || a.client != client {
+				return nil, errors.New("launch changed or busy")
+			}
+			if err := a.checkProcesses(); err != nil {
+				return nil, err
+			}
+			result, err := client.Call(ctx, method, params)
+			if err == nil {
+				a.disconnect()
+			}
+			return result, err
+		}
 	}
 	return client.Call(ctx, method, params)
 }
@@ -242,6 +272,10 @@ func (a *Agent) acquire(running bool) (*rpc.Client, error) {
 	}
 	if a.client == nil {
 		flags := slices.Clone(a.flags)
+		if a.profile != "" {
+			flags = append(flags, "-profile", a.profile)
+		}
+
 		if a.settings.MaxSteps != nil {
 			flags = append(flags, "-max-steps", strconv.Itoa(*a.settings.MaxSteps))
 		}

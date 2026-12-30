@@ -8,10 +8,11 @@ export function Memory({entries,query,setQuery,limit,canEdit,busy,canUndo,onChan
   const [mode,setMode]=useState('')
   const [text,write]=useState('')
   const list=entries.filter(e=>(scope==='All'||scope===e.scope)&&e.text.toLowerCase().includes(query.trim().toLowerCase()))
-  const item=list.find(e=>e.id===selected)??list[0]
+  const [target,setTarget]=useState(null)
+  const item=target||list.find(e=>e.id===selected)||list[0]
   const lock=busy||!canEdit
   const editing=['Edit','Save literal','Ask agent'].includes(mode)
-  const cancel=()=>{setMode('');write('')}
+  const cancel=()=>{setTarget(null);setMode('');write('')}
   async function commit(action){
     if(await onChange(action,item,text.trim()))cancel()
   }
@@ -34,8 +35,8 @@ export function Memory({entries,query,setQuery,limit,canEdit,busy,canUndo,onChan
       </button>)}</div>:<small>No matching memories. Try another scope or search.</small>}
     {item&&<details><DisclosureLabel>Entry details</DisclosureLabel><Facts rows={{Scope:item.scope,Workspace:item.path??'All workspaces',Revision:item.revision,ID:item.id}}/></details>}
     {item&&!mode&&<div className="op-actions">
-      <Action primary disabled={lock} onClick={()=>{write(item.text);setMode('Edit')}}>Edit</Action>
-      <Action disabled={lock} onClick={()=>setMode('Delete')}>Delete</Action>
+      <Action primary disabled={lock} onClick={()=>{setTarget(item);write(item.text);setMode('Edit')}}>Edit</Action>
+      <Action disabled={lock} onClick={()=>{setTarget(item);setMode('Delete')}}>Delete</Action>
     </div>}
     {mode==='Delete'&&<Confirm message={'Delete “'+item.text+'”?'} cancel={cancel} accept={()=>commit('Delete')} action="Confirm deletion"/>}
     {editing&&<div className="op-card">

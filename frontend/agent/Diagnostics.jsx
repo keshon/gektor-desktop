@@ -65,21 +65,23 @@ export function Limits({usage,budget,steps,apply,blocked}){
 export function Spend({value,onChange,onSync,blocked}){
   const [amount,set]=useState(String(value.amount))
   const [mode,choose]=useState(value.mode)
+  const [starting,baseline]=useState('')
   const [start,date]=useState(value.start)
   const unavailable=['Local backend','No account'].includes(value.state)
   return <>
-    <Metrics rows={{Account:unavailable?value.state:'Demo API · •••• 0042',Spent:unavailable?null:'$'+value.spent.toFixed(2),Updated:unavailable?null:value.updated}}/>
+    {value.live&&!unavailable&&<small>Enter fresh amounts from your provider. Saving restarts the agent.</small>}<Metrics rows={{Account:unavailable?value.state:value.account??'API',Spent:unavailable||value.spent==null?null:'$'+value.spent.toFixed(2),Updated:unavailable?null:value.updated}}/>
     {unavailable?<small>{value.state==='Local backend'?'Local models do not report API spend.':'Connect an API account to track costs.'}</small>:<>
       <div className="work-fields"><Pick label="Tracking" options={['Off','Budget','Balance']} value={mode} set={choose}/>
       {mode!=='Off'&&<Field label={mode==='Balance'?'Available balance (USD)':'Budget (USD)'} value={amount} set={set}/>}
-      {mode==='Budget'&&<Field type="date" label="Start date · optional" value={start} set={date}/>}
-      </div><div className="op-actions"><Action primary disabled={blocked||value.busy||mode!=='Off'&&(!/^\d+(\.\d{1,2})?$/.test(amount)||+amount<=0)} onClick={()=>onChange({mode,amount:mode==='Off'?value.amount:+amount,start:mode==='Budget'?start:'',message:'Tracking updated in this preview.'})}>Save</Action>
-        <Action emphasis="medium" disabled={value.busy||value.mode==='Off'} onClick={onSync}>{value.busy?'Syncing…':'Sync now'}</Action>
+      {mode==='Budget'&&value.live&&<Field label="Already spent (USD)" value={starting} set={baseline}/>}
+      {mode==='Budget'&&!value.live&&<Field type="date" label="Start date · optional" value={start} set={date}/>}
+      </div><div className="op-actions"><Action primary disabled={blocked||value.busy||mode!=='Off'&&(!/^\d+(\.\d{1,2})?$/.test(amount)||+amount<=0)} onClick={()=>onChange({mode,starting,amount:mode==='Off'?value.amount:+amount,start:mode==='Budget'?start:'',message:'Tracking updated in this preview.'})}>Save</Action>
+        <Action emphasis="medium" disabled={value.busy||value.mode==='Off'} onClick={onSync}>{value.live?'Refresh ledger':'Sync now'}</Action>
       </div>
       {blocked&&<small>Finish the run and stop managed jobs before changing tracking.</small>}
       {value.state==='Stale data'&&<small>Last known amount. Sync to refresh.</small>}
       {value.message&&<small role="status">{value.message}</small>}
     </>}
-    <details className="diag-section"><DisclosureLabel>Preview scenarios · {value.state}</DisclosureLabel><Pick label="Preview account state" value={value.state} options={['Connected','Local backend','No account','Stale data','Sync failure']} set={state=>onChange({state,message:''})} disabled={value.busy}/></details>
+    {!value.live&&<details className="diag-section"><DisclosureLabel>Preview scenarios · {value.state}</DisclosureLabel><Pick label="Preview account state" value={value.state} options={['Connected','Local backend','No account','Stale data','Sync failure']} set={state=>onChange({state,message:''})} disabled={value.busy}/></details>}
   </>
 }

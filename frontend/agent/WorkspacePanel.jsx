@@ -23,7 +23,7 @@ export function Pick({label,options,value,set,disabled}){
 
 export function WorkspacePanel({title,icon,sections,current,select,close,children,tools,footer,subtitle,compact}){
   return <Dialog open size="lg" closeOnOutside={false} onOpenChange={next=>{if(!next)close()}}
-    title={<span className="work-title"><Icon name={icon}/>{title}<small>Preview</small></span>}>
+    title={<span className="work-title"><Icon name={icon}/>{title}{import.meta.env.DEV&&<small>Preview</small>}</span>}>
     <div className="work-layout" data-compact={compact||undefined}>
       <nav className="work-nav" aria-label={title} data-gg-scroll="">
         {tools}
