@@ -128,7 +128,7 @@ export function LiveThread({view,setView,rows,title,workspace,browse,composer,ch
   useEffect(()=>{
     const size=()=>resize(window.innerWidth)
     window.addEventListener('resize',size)
-    const off=trackHorizontalScroll(document.getElementById('root'),'[data-gg-scroll="x"],[data-gg-attachments],pre,[data-scope="prose"] table')
+    const off=trackHorizontalScroll(document.getElementById('root'),'[data-gg-scroll="x"],[data-gg-attachments],pre:not(#details pre),[data-scope="prose"] table')
     return ()=>{window.removeEventListener('resize',size);off?.()}
   },[])
   useEffect(()=>{

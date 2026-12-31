@@ -112,7 +112,7 @@ export default function Preview({Workflows}) {
   React.useEffect(() => trackHorizontalScroll(document.getElementById('root'), [
     '[data-gg-scroll="x"]', '[data-gg-attachments]', '[data-scope="data-tree"][data-part="root"]',
     '[data-scope="diff"][data-part="body"]', '[data-scope="code"][data-part="content"]',
-    '[data-scope="prose"] table', 'pre'
+    '[data-scope="prose"] table', 'pre:not(#details pre)'
   ].join(',')), [])
   const [rows,setRows]=React.useState(saved)
   const [workflow,showWorkflow]=React.useState(location.hash==='#workflows')

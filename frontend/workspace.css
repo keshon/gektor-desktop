@@ -17,6 +17,7 @@ section+section { border-top:var(--rule) }
 .inspect:hover { background:var(--ggarry-interaction-hover);color:var(--ggarry-text-default) }
 .inspect:focus-visible,.inspect[aria-pressed=true] { color:var(--ggarry-text-accent); background:var(--ggarry-interaction-selected) }
 .call-title,.usage-heading { display:flex; justify-content:space-between; align-items:center }
+#details [data-gg-panel-list] { overflow:visible }
 #details pre { margin:0; padding:12px; background:var(--ggarry-bg-subtle); border-radius:8px; font:12px/1.65 var(--ggarry-font-family-mono); white-space:pre; overflow:auto }
 .session-trigger { background:var(--ggarry-bg-subtle); gap:9px; font-size:12px; padding:0 9px; font-variant-numeric:tabular-nums }
 .session-trigger:hover,.session-trigger[aria-expanded=true] { background:var(--ggarry-interaction-selected) }

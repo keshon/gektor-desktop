@@ -39,11 +39,11 @@ export function Inspector({close,call,select,locate,calls,findings,title="Latest
     </Stack></section>
     {call.child&&<section><Stack><h2>Subagent</h2>
       <small>{[call.child.status,call.child.phase,call.child.kind].filter(Boolean).join(' / ')}</small>
-      {call.child.preview&&<pre data-gg-scroll="x">{call.child.preview}</pre>}
+      {call.child.preview&&<pre data-gg-scroll="">{call.child.preview}</pre>}
     </Stack></section>}
     {call.agent && <section><Stack><h2>Subagent · {call.agent}</h2><p>{call.assignment}</p><small>{call.conclusion}</small></Stack></section>}
-    <section><Stack><h2>Arguments</h2><pre data-gg-scroll="x">{call.args ?? JSON.stringify(call.name==='shell'?{command:call.path}:{path:call.path},null,2)}</pre></Stack></section>
-    <section><Stack><div className="call-title"><h2>Output</h2><Copyable value="Copy" copyValue={call.output}/></div><pre data-gg-scroll="x">{call.output}</pre></Stack></section>
+    <section><Stack><h2>Arguments</h2><pre data-gg-scroll="">{call.args ?? JSON.stringify(call.name==='shell'?{command:call.path}:{path:call.path},null,2)}</pre></Stack></section>
+    <section><Stack><div className="call-title"><h2>Output</h2><Copyable value="Copy" copyValue={call.output}/></div><pre data-gg-scroll="">{call.output}</pre></Stack></section>
   </>
 }
 const drafts=new Map()
