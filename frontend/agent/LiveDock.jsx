@@ -3,7 +3,7 @@ import React,{useEffect,useRef,useState} from 'react'
 import {Attachment,Button,Composer,ComposerSuggestions,ComposerToolbar,Icon,SegmentedControl} from '@ggary/react'
 import {SessionInfo} from './SessionInfo'
 
-export function LiveDock({queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
+export function LiveDock({reading,queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
   const {workspace='',plan,locked}=settings
   const root=useRef(null)
   const asking=gate?.kind==='ask_user'
@@ -131,7 +131,6 @@ export function LiveDock({queue,queueDrafts,files,attach,images,attachImages,pre
     queueDrafts(old=>[...old,text])
     draft('')
   }
-  const reading=/^Reading (\d+) \/ (\d+)$/.exec(progress||'')
   const [startedAt,start]=useState()
   useEffect(()=>start(run?Date.now():undefined),[run])
   const spent=usage.reduce((total,row)=>total+row.prompt+row.completion,0)
@@ -155,7 +154,7 @@ export function LiveDock({queue,queueDrafts,files,attach,images,attachImages,pre
       <SessionInfo workspace={workspace} change={browse} active={busy} open={details} onOpenChange={show} live={{launch,usage,settings,setup,open:command=>{show(false);showPanel({command})},references:settings.references||[],reference:remove=>setup({reference:true,remove})}}/>
         {run && !asking && text.trim() && <Button className="queue-action" aria-label="Queue" size="sm" emphasis="minimal" onClick={enqueue}><Icon name="list"/><span>Queue</span></Button>}
       <div className="run-controls">
-        {busy&&<Activity stage={reading?'Reading':progress||'Loading…'} completed={Number(reading?.[1])} total={Number(reading?.[2])}
+        {busy&&<Activity stage={progress||'Loading...'} completed={progress==='Reading'?reading?.done:undefined} total={reading?.total}
         waiting={!!gate} startedAt={startedAt} onOpen={()=>showPanel({command:'activity'})}/>}
         <SegmentedControl size="sm" label="Action mode" disabled={locked||busy} value={plan?'plan':'act'}
           onValueChange={v=>{if(!locked&&!busy)setup({plan:v==='plan'})}} items={[{value:'plan',label:'Plan'},{value:'act',label:'Act'}]}/>

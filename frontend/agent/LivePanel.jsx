@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react'
-import {Panel,Action,Confirm,Field} from './Panel'
+import {Panel,Action,Confirm,Field,Facts} from './Panel'
 import {Memory} from './Memory'
 import {Diagnostics,Limits,Spend} from './Diagnostics'
 import {CommandList,SessionSearch} from './CommandPanel'
@@ -121,16 +121,33 @@ export function LivePanel(props){
   const alerts=(problem||error)&&<div role="alert">{problem||error}</div>
   if(diagnostics){
     const last=usage.at(-1)
+    const {report,reading,prefix}=stats
+    const prompt=report?.backend_prompt_tokens??reading?.prompt??(!report?last?.prompt:undefined)
+    const cached=stats.cache??report?.cached_tokens??reading?.cached??(!report&&last?.cached>0?last.cached:undefined)
     const facts={
       run:{Steps:stats.steps,Calls:stats.calls,'First token (ms)':stats.first&&stats.first-stats.started,'Duration (ms)':stats.ended&&stats.ended-stats.started},
       model:{Model:launch.context_limit?launch.model:data?.model,Backend:data?.backend,Profile:data?.profile||'Default'},
-      context:{Window:launch.context_limit||data?.context_limit,Prompt:last?.prompt,Cached:last?.cached,Response:data?.max_tokens},
+      context:{Window:launch.context_limit||data?.context_limit,[report?.backend_estimated||!report&&!reading&&last?.estimated?'Estimated prompt':'Prompt']:prompt,Cached:cached,
+        ...(reading?{'Prefill at last update':reading.done+' / '+reading.total}:{}),'Response limit':prefix?.max_output_tokens||data?.max_tokens},
       status:{Session:current?.id,Workspace:settings.workspace,Mode:settings.plan?'Plan':'Act',State:progress||stats.state},
       about:{Application:'GEKTOR Desktop',Transport:'stdio RPC'}
     }
     const totals=usage.reduce((s,u)=>({input:s.input+u.prompt,output:s.output+u.completion,cached:s.cached+u.cached}),{input:0,output:0,cached:0})
     return <Diagnostics kind={k} facts={facts} events={rows.map(r=>(r.time||'')+' \u00b7 '+(r.name||r.role))} stage={progress} onSelect={command=>showPanel({command})} close={close} subtitle={progress||stats.state}>
       {alerts}
+      {['model','context'].includes(k)&&<>
+        {reading?.detail&&<small>{reading.detail}</small>}
+        {prefix?.previous_request>0&&<div className="diag-section"><strong>Compared with request {prefix.previous_request}</strong>
+          <Facts rows={{System:prefix.system_changed?'Changed':'Unchanged',Tools:prefix.tools_changed?'Changed':'Unchanged',
+            'First changed message':prefix.first_changed_message||'None'}}/></div>}
+        {report&&<div className="diag-section"><strong>Estimated prompt - {report.estimated_tokens} tokens</strong>
+          <Facts rows={Object.fromEntries((report.sections||[]).map(s=>[s.name.replaceAll('_',' '),s.estimated_tokens]))}/>
+          <small>{report.method}</small>
+          {!!report.tools?.length&&<details><summary>Tool estimates</summary><Facts rows={Object.fromEntries(report.tools.map(t=>[t.name,t.estimated_tokens]))}/></details>}
+          {report.notes?.map(note=><small key={note}>{note}</small>)}
+        </div>}
+        {rows.map((r,i)=>['compact','nudge','context'].includes(r.event)&&<details key={i}><summary>{r.name}</summary>{r.text}</details>)}
+      </>}
       {k==='usage'&&data&&<Limits usage={totals} budget={limit} steps={data.max_steps} blocked={busy} apply={v=>v.steps!=null?setup(v):setLimit(v.budget)}/>}
       {k==='spend'&&<ApiSpend busy={busy}/>}
     </Diagnostics>

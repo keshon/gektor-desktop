@@ -44,7 +44,9 @@ export const history = phases.map(([time,question,answer,files,cmd,output,agent,
 })
 export function Tool({call,inspect,selected}) {
   return <div className="tool">
-    <Step id={call.id} name={call.name || 'read_file'} state={call.pending?'running':call.error?'failed':'ok'} argument={call.path} output={call.output} duration={call.duration}/>
+    <Step id={call.id} name={call.name || 'read_file'} state={call.skipped||call.finished?undefined:call.pending?'running':call.error?'failed':'ok'}
+      words={{pending:call.skipped?'Skipped after user input':'Awaiting result',failed:call.error||'Failed'}}
+      detail={call.child?.status||call.child?.phase} streaming={!!(call.pending&&!call.finished&&call.output)} argument={call.path} output={call.output} duration={call.duration}/>
     <button className="inspect" aria-label={'Inspect '+call.path} title={selected===call?'Close inspector':'Open in inspector'} aria-controls="details" aria-expanded={selected===call} aria-pressed={selected===call} onClick={e=>inspect(selected===call?null:call,e.currentTarget)}><Icon name="expand"/></button>
   </div>
 }

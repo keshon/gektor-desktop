@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
 import Markdown from 'markdown-to-jsx'
+import {verdict} from './events'
 import {Review} from './Review'
 import {Badge,Button,Icon,Stack,StepGroup,Thinking,Thread,Turn,revealThreadTarget,trackHorizontalScroll} from '@ggary/react'
 import {Status,Timeline,Manage} from '../Navigation'
@@ -12,14 +13,14 @@ function tool(row,id,running) {
   try { args=JSON.parse(row.args) } catch {}
   const name=row.name || 'Tool result'
   const path=args?.path || args?.command || args?.question || args?.query || args?.url || row.args || name
-  const unfinished=!('text' in row)
   return {id,name,path:String(path),time:row.time,args:args?JSON.stringify(args,null,2):row.args||'',
-    output:row.text||'',pending:unfinished && running,error:row.failed?'Failed':unfinished && !running?'Stopped':undefined}
+    output:row.text??row.preview??'',child:row.child,...verdict(row,running)}
 }
 
-function conversation(rows,running) {
+function conversation(rows,running,view) {
   const turns=[],events=[],calls=[]
   for(const [index,row] of rows.entries()){
+    if(!view.sys&&row.role==='system'||view.details===2&&row.role==='reasoning')continue
     const id='message-'+index
     const user=row.role==='user'
     if(user || !turns.length || turns.at(-1).user)
@@ -34,11 +35,12 @@ function conversation(rows,running) {
       events.push({id,label:row.gate.tool||row.gate.kind,group:'Reviews',detail:row.gate.resource,kind:'review'})
       continue
     }
-    const label=part.call?.name || (user?'You':row.role==='reasoning'?'Thinking':'GEKTOR')
+    const label=row.name || (user?'You':row.role==='reasoning'?'Thinking':'GEKTOR')
     const detail=part.call?.path || row.text || ''
+    const issue=part.call?.error||row.role==='warning'
     events.push({id,label,time:row.time,detail:detail.slice(0,100),search:row.text,
-      group:row.failed?'Errors':row.name?.includes('agent')?'Agents':'Messages',
-      kind:row.failed?'error':'message',preview:detail.slice(0,120)})
+      group:issue?'Errors':row.child||row.name?.includes('agent')?'Agents':'Messages',
+      kind:issue?'error':'message',preview:detail.slice(0,120)})
   }
   return {turns,events,calls}
 }
@@ -56,7 +58,11 @@ const markdown = {
 function Response({view,parts,older,density,selected,inspect}) {
   const blocks=[]
   for (const part of parts) {
-    if(part.role==='review'){
+    if(part.event){
+      blocks.push(<div key={part.id} id={part.id} className="op-card" role={part.role==='warning'?'alert':'status'}>
+        <strong>{part.name}</strong> {part.text}
+      </div>)
+    } else if(part.role==='review'){
       blocks.push(<div key={part.id} id={part.id}><Review gate={part.gate} decision={part.decision}/></div>)
     } else if(part.role==='assistant') {
       blocks.push(<div key={part.id} id={part.id}><Answer>{part.streaming?<div className="raw">{part.text}</div>:<Markdown options={markdown}>{part.text}</Markdown>}</Answer></div>)
@@ -73,8 +79,10 @@ function Response({view,parts,older,density,selected,inspect}) {
     const tools=block.filter(p=>p.call)
     if(!older || !tools.length) return <div key={i} data-gg-trace=""><Stack gap="none">{trace}</Stack></div>
     const failed=tools.filter(p=>p.call.error).length
+    const skipped=tools.filter(p=>p.call.skipped).length
+    const summary=[failed&&failed+' failed',skipped&&skipped+' skipped'].filter(Boolean).join(', ')
     return <StepGroup key={i+density} title="Tool calls" open={density==='Detailed'||(density==='Standard'&&!!failed)}
-      status={<><small>{tools.length} {tools.length===1?'call':'calls'}</small><Badge tone={failed?'error':'ok'}>{failed?failed+' failed':'Completed'}</Badge></>}>
+      status={<><small>{tools.length} {tools.length===1?'call':'calls'}</small><Badge tone={failed?'error':skipped?'neutral':'ok'}>{summary||'Completed'}</Badge></>}>
       {trace}
     </StepGroup>
   })}</Stack>
@@ -86,7 +94,7 @@ export function LiveThread({view,rows,title,workspace,browse,composer,gate,contr
   const [width,resize]=useState(window.innerWidth)
   const narrow=width<=1220
   const drawer=useRef(null),origin=useRef(null),toggle=useRef(null)
-  const {turns,events,calls}=conversation(rows.filter(r=>(view.sys||r.role!=="system")&&(view.details!==2||r.role!=="reasoning")),busy)
+  const {turns,events,calls}=conversation(rows,busy,view)
   const selected=calls.find(c=>c.id===panel)
   if(gate) events.push({id:'review',label:gate.kind,group:'Reviews',detail:gate.prompt,kind:'review'})
   useEffect(()=>{
@@ -118,7 +126,7 @@ export function LiveThread({view,rows,title,workspace,browse,composer,gate,contr
   }
   const inspector=panel && <>
     <div className="drawer-title"><h2>Tool inspector</h2><Button size="sm" emphasis="minimal" iconOnly aria-label="Close inspector" onClick={close}><Icon name="close"/></Button></div>
-    <Inspector calls={calls} title="Session" call={selected} select={c=>show(c?.id||'list')} locate={c=>{close();requestAnimationFrame(()=>jump(c))}}/>
+    <Inspector findings={rows.filter(r=>r.event==='finding')} calls={calls} title="Session" call={selected} select={c=>show(c?.id||'list')} locate={c=>{close();requestAnimationFrame(()=>jump(c))}}/>
   </>
   return <>
     <header>

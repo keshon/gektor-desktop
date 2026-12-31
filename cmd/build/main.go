@@ -56,7 +56,7 @@ func main() {
 
 	switch command {
 	case "check":
-		run(".", "node", "--test", "frontend/agent/proposal.test.js")
+		run(".", "node", "--test", "frontend/agent/proposal.test.js", "frontend/agent/events.test.js")
 		run(".", "go", "vet", "./...")
 		run(".", "go", "test", "-count=1", "./...")
 	case "start":

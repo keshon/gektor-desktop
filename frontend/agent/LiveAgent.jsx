@@ -1,4 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react'
+import {toolEvent,contextStats,finishStep} from './events'
 import {LiveThread} from './LiveThread'
 import {LivePanel} from './LivePanel'
 import {LiveDock} from './LiveDock'
@@ -23,7 +24,7 @@ async function history(session_id) {
         next_offset=page.rows[0].next_offset
       }
       if(row.role==='tool' && pending.has(row.call_id)){
-        Object.assign(pending.get(row.call_id),{text,failed:row.failed})
+        Object.assign(pending.get(row.call_id),{text,failed:row.failed,status:row.status})
         pending.delete(row.call_id)
         continue
       }
@@ -141,9 +142,20 @@ export function LiveAgent({Workflows}) {
       switch(e.event) {
         case 'run_start': activeSession.current=e.session_id; measure({started:Date.now(),state:'Running',calls:0,steps:0}); startRun(e.run_id); select(e.session_id); break
         case 'backend': backend({model:e.model?.split(/[\\/]/).pop() || 'GEKTOR',context_limit:e.context_limit}); break
-        case 'progress':
-          if(e.phase==='prefill') status('Reading '+e.processed+' / '+e.prompt)
+        case 'prompt_budget':case 'progress':
+          measure(s=>contextStats(s,e))
+          if(e.phase==='prefill')status('Reading')
+          if(e.phase==='checkpoint')status('Compacting')
+          if(e.retry_reason)status('Retry')
           break
+        case 'finding':case 'local_warning':case 'nudge':case 'context':{
+          const finding=e.event==='finding'
+          const warning=finding||e.event==='local_warning'
+          const name=finding?[e.rule,e.scope].filter(Boolean).join(' / '):warning?'Warning':(e.event==='context'?'Included in request '+e.request:'Queued')+' - '+e.kind
+          const text=finding?e.path+(e.line?':'+e.line:'')+' - '+e.summary:e.text
+          update(old=>[...old,{role:warning?'warning':'system',name,text,time:clock(),event:e.event}])
+          break
+        }
         case 'usage': meter(old=>[...old,{...e,cached:e.cached||0}]); break
         case 'reasoning': case 'delta':
           measure(old=>old.first?old:{...old,first:Date.now()})
@@ -152,19 +164,11 @@ export function LiveAgent({Workflows}) {
           break
         case 'step':
           measure(old=>({...old,steps:old.steps+1,calls:old.calls+(e.tool_calls?.length||0)}))
-          update(old=>{
-            const messages=old.map(r=>r.streaming?{...r,streaming:false}:r)
-            if(e.text && old.at(-1)?.role!=='assistant') messages.push({role:'assistant',text:e.text})
-            return messages.concat((e.tool_calls||[]).map(c=>({role:'tool',time:clock(),name:c.name,args:typeof c.args==='string'?c.args:JSON.stringify(c.args),call:c.id})))
-          })
+          update(old=>finishStep(old,e,clock()))
           if(e.tool_calls?.length) status('Running tools')
           break
-        case 'tool_result':
-          update(old=>{
-            const index=old.findIndex(r=>r.role==='tool' && !('text' in r) && r.call===e.call_id)
-            const item={role:'tool',text:e.text,failed:e.failed}
-            return index<0?[...old,item]:old.map((r,i)=>i===index?{...r,...item}:r)
-          })
+        case 'tool_output':case 'tool_finished':case 'tool_result':case 'child':
+          update(old=>toolEvent(old,e))
           break
         case 'user_input': update(old=>[...old,{role:'user',text:e.text}]); break
         case 'awaiting_input': showPanel(null); answer(''); ask(e); status('Waiting for you'); location.hash='agent'; break
@@ -211,10 +215,11 @@ export function LiveAgent({Workflows}) {
       measure(old=>({...old,state:'Completed',ended:Date.now()}))
       select(result.session_id)
       update(old=>{
-        const last=old.at(-1)
+        const index=old.findLastIndex(r=>!r.event)
+        const last=old[index]
         const answer={role:'assistant',text:result.answer,time:last?.time||clock()}
         if(!answer.text) return old
-        return last?.role==='assistant'?[...old.slice(0,-1),answer]:[...old,answer]
+        return last?.role==='assistant'?old.with(index,answer):[...old,answer]
       })
     } catch(e) {
       if(!String(e).includes('context canceled')){
@@ -251,7 +256,9 @@ export function LiveAgent({Workflows}) {
   async function compact(){
     lock(true);warn('')
     try{
-      await request('session.compact',{session_id:id,confirm:true})
+      const {before,after}=await request('session.compact',{session_id:id,confirm:true})
+      const text=after==null?'Compaction request completed':after<before?'Context reduced from '+before+' to '+after+' messages. Archive retained.':'Context unchanged ('+before+' messages).'
+      update(old=>[...old,{role:'notice',event:'compact',name:'Compaction',text,time:clock()}])
       showPanel(null)
       status('')
     }catch(e){report(e)}
@@ -271,7 +278,7 @@ export function LiveAgent({Workflows}) {
   }
   const title=current?.title || rows[0]?.text || 'New session'
   const [details,showDetails]=useState(false)
-  const composer=<LiveDock {...{queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
+  const composer=<LiveDock reading={stats.reading} {...{queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
   return <>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">
