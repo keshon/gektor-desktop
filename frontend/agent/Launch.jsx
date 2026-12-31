@@ -1,4 +1,4 @@
-import {Switch} from '@ggary/react'
+import {Select,Switch} from '@ggary/react'
 import {Pick,WorkspacePanel,GroupTitle} from './WorkspacePanel'
 import React,{useState} from 'react'
 import {Action,Field,Confirm,Facts} from './Panel'
@@ -22,10 +22,11 @@ function validate(d,profiles,selected){
 }
 export function Launch({vision,providers,live,errorMessage,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
   const [selected,select]=useState(active)
+  const [source,duplicateFrom]=useState(active)
   const [draft,set]=useState(profiles[active])
   const [confirm,ask]=useState(false)
   const dirty=JSON.stringify(profiles[selected])!==JSON.stringify(draft)
-  const error=validate(draft,profiles,selected)
+  const error=live?null:validate(draft,profiles,selected)
   const pick=i=>{select(i);set(profiles[i]);ask(false)}
   const change=k=>v=>set({...draft,[k]:v})
   const [section,go]=useState('Model connection')
@@ -35,16 +36,18 @@ export function Launch({vision,providers,live,errorMessage,profiles,active,block
     Network:live?'Proxy settings apply to all GEKTOR launches.':'Leave the proxy unset to use the environment.',
     Workspace:'Manage the working folder and read-only references for this session.'
   }
+  const route=providers?.find(p=>p.kind===draft.Provider)
   const groups={
     'Model connection':[
       [null,['Provider','Model','Backend URL']],
-      ['Authentication',['Authentication','Key variable'],'Environment reads a named variable. Enter its name here, never the API key itself.'],
+      route?.account?['Account sign-in',[],'Uses your signed-in account.']:['Authentication',['Authentication','Key variable'],'Environment reads a named variable. Enter its name here, never the API key itself.'],
       [null,['Vision']]
     ],
     'Response settings':[
       ['Generation',['Response tokens','Context'],'Context includes the prompt and response. Use Auto for the model default.'],
-      ['Sampling',sampling,'Blank fields inherit server values. Entering zero explicitly overrides the default.'],
-      ['Reasoning',['Reasoning effort','Reasoning summary'],'Availability depends on the selected model.']
+      ...(!route||route.sampling?[['Sampling',route&&!route.samplers?['Temperature']:sampling,
+        route&&!route.samplers?'Leave blank or use zero for the backend default.':'Blank fields inherit server values. Entering zero explicitly overrides the default.']]:[]),
+      ...(!route||route.reasoning?[['Reasoning',['Reasoning effort','Reasoning summary'],'Availability depends on the selected model.']]:[])
     ],
     'Identity and persona':[[null,['Your name','Share name']],[null,['Persona']]],
     'Agent instructions':[[null,['Prompt preset','System prompt']],[null,['Post-history directive']]],
@@ -61,7 +64,7 @@ export function Launch({vision,providers,live,errorMessage,profiles,active,block
       const [title,note]=switches[k]
       return <div key={k} className="wide work-switch">
         <div>{title}<small>{note}</small></div>
-        {live&&k==="Vision"?<small>{active===selected?vision:'Check after activation'}</small>:<Switch aria-label={title} disabled={live&&k==="Vision"} checked={!!draft[k]} onCheckedChange={change(k)}/>}
+        {live&&k==="Vision"?<small>{active===selected?vision:'Check after activation'}</small>:<Switch aria-label={title} checked={!!draft[k]} onCheckedChange={change(k)}/>}
       </div>
     }
     const hints={'Post-history directive':'Extra instructions added after the conversation history.',Persona:'Describe the tone and style you prefer.'}
@@ -70,18 +73,22 @@ export function Launch({vision,providers,live,errorMessage,profiles,active,block
     const props={label:k==='Authentication'?'Method':k,value:draft[k]??'',set:change(k)}
     const inherit=sampling.includes(k)
     return <div key={k} className={['Backend URL','Prompt preset','Your name','Proxy type'].includes(k)?'wide':''}>
-      {choices[k]?<Pick {...props} options={live&&k==='Provider'?providers:choices[k]}/>:<Field {...props} placeholder={inherit?'Inherit':undefined}/>}
+      {choices[k]?<Pick {...props} options={live&&k==='Provider'?providers.map(p=>p.kind):choices[k]}/>:<Field {...props} placeholder={inherit?'Inherit':undefined}/>}
     </div>
   }
   async function apply(){
+    if(!dirty)return onActivate(selected)
     const saved={...draft,Name:draft.Name.trim()}
-    if(await onSave(selected,saved)===false)return
+    if(await onSave(selected,saved,source)===false)return
     if(selected<0)select(profiles.length)
     set(saved)
   }
-  const edited=selected<0?'New profile':profiles[selected].Name
-  const tools=<Pick label="Profile" value={edited} set={name=>pick(profiles.findIndex(p=>p.Name===name))}
-    disabled={dirty} options={[...profiles.map(p=>p.Name),...(selected<0?['New profile']:[])]}/>
+  const items=profiles.map((p,i)=>({
+    value:String(i),label:profiles.some((other,j)=>j!==i&&other.Name===p.Name)?p.Name+' ('+p.Model+', '+(i+1)+')':p.Name
+  }))
+  if(selected<0)items.push({value:'-1',label:'New profile'})
+  const tools=<Select size="sm" label="Profile" fullWidth disabled={dirty} value={String(selected)}
+    onValueChange={v=>pick(Number(v))} items={items}/>
   const footer=leaving?<Confirm message="Discard unsaved changes?" cancel={()=>leave(false)} accept={close} action="Discard & close"/>:<>
     {errorMessage&&<small role="alert">{errorMessage}</small>}{error&&<small role="alert">{error}</small>}
     {blocked&&(dirty||active!==selected)&&<small>Finish the turn and stop background jobs before saving.</small>}
@@ -100,8 +107,8 @@ export function Launch({vision,providers,live,errorMessage,profiles,active,block
     </>:section==='Profiles'?<>
       <Field label="Profile name" value={draft.Name} set={change('Name')}/>
       <div className="op-actions">
-        <Action emphasis="medium" disabled={(dirty&&!live)||blocked||selected<0} onClick={()=>{select(-1);set({...draft,Name:draft.Name+' copy'})}}>Duplicate</Action>
-        <Action disabled={blocked||dirty||!active} onClick={()=>{onActivate(0);pick(0)}}>Follow default</Action>
+        <Action emphasis="medium" disabled={(dirty&&!live)||blocked||selected<0} onClick={()=>{duplicateFrom(selected);select(-1);set({...draft,Name:draft.Name+' copy'})}}>Duplicate</Action>
+        <Action disabled={blocked||dirty||!active} onClick={async()=>{if(await onActivate(0)!==false)pick(0)}}>Follow default</Action>
         <Action destructive disabled={blocked||dirty||active===selected||selected===0} onClick={()=>ask(true)}>Delete</Action>
       </div>
       {confirm&&<Confirm message={'Delete '+draft.Name+'?'} cancel={()=>ask(false)} accept={async()=>{if(await onRemove(selected)===false)return;select(active>selected?active-1:active);set(profiles[active]);ask(false)}} action="Delete"/>}
@@ -110,7 +117,7 @@ export function Launch({vision,providers,live,errorMessage,profiles,active,block
         {title&&<GroupTitle hint={hint}>{title}</GroupTitle>}
         <div className="work-fields">
           {keys.map(renderField)}
-          {title==='Authentication'&&draft.Authentication==='Saved'&&<small>Saved key · ••••••••</small>}
+          {!live&&title==='Authentication'&&draft.Authentication==='Saved'&&<small>Saved key · ••••••••</small>}
         </div>
       </div>)}
   </WorkspacePanel>

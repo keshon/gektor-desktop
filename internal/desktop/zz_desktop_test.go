@@ -27,3 +27,26 @@ func TestRunExcludesWorkspaceChange(t *testing.T) {
 		t.Fatal("changed mode during run")
 	}
 }
+
+func TestLaunchProfileFlag(t *testing.T) {
+	a, err := New("gektor", []string{"-profile", "local.json"})
+	if err != nil || a.profile == "" || len(a.flags) != 0 {
+		t.Fatal(a, err)
+	}
+}
+
+func TestSessionProfileScopedToConversation(t *testing.T) {
+	a := &Agent{profile: "default", settings: Settings{Workspace: "same", References: []string{"ref"}}}
+	for _, profile := range []string{"bound", ""} {
+		settings, err := a.selectLaunch("same", profile)
+		if err != nil || len(settings.References) != 1 {
+			t.Fatal(settings, err)
+		}
+		if profile == "" {
+			profile = "default"
+		}
+		if a.activeProfile() != profile {
+			t.Fatal(a.activeProfile())
+		}
+	}
+}

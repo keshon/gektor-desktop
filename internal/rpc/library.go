@@ -31,8 +31,12 @@ func sessions(ctx context.Context, binary string, args ...string) (json.RawMessa
 	return index, nil
 }
 
-func Profiles(ctx context.Context, binary string, params json.RawMessage) (json.RawMessage, error) {
-	cmd := exec.CommandContext(ctx, binary, "profiles", "manage")
+func Profiles(ctx context.Context, binary, startup string, params json.RawMessage) (json.RawMessage, error) {
+	args := []string{"profiles", "manage"}
+	if startup != "" {
+		args = append(args, startup)
+	}
+	cmd := exec.CommandContext(ctx, binary, args...)
 	hideConsole(cmd)
 	cmd.Stdin = bytes.NewReader(params)
 	data, err := cmd.Output()

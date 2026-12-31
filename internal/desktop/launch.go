@@ -8,6 +8,13 @@ import (
 	"github.com/keshon/gektor-desktop/internal/rpc"
 )
 
+func (a *Agent) activeProfile() string {
+	if a.settings.SessionProfile != "" {
+		return a.settings.SessionProfile
+	}
+	return a.profile
+}
+
 func (a *Agent) launchChange(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -25,14 +32,20 @@ func (a *Agent) launchChange(ctx context.Context, params json.RawMessage) (json.
 		}
 	}
 	if !changing {
-		params, _ = json.Marshal(map[string]string{"action": "list", "path": a.profile})
+		params, _ = json.Marshal(map[string]string{"action": "list", "path": a.activeProfile()})
 	}
-	if q.Action == "delete" && q.Path == a.profile {
+	if changing && q.Action != "delete" && a.settings.SessionProfile != "" && q.Path != a.settings.SessionProfile {
+		return nil, fmt.Errorf("this session has a saved profile; start a new session to switch profiles")
+	}
+	if q.Action == "delete" && (q.Path == a.profile || q.Path == a.activeProfile()) {
 		return nil, fmt.Errorf("switch profiles first")
 	}
-	result, err := rpc.Profiles(ctx, a.binary, params)
+	result, err := rpc.Profiles(ctx, a.binary, a.startup, params)
 	if err != nil {
 		return nil, err
+	}
+	if q.Action == "delete" && q.Path == a.startup {
+		a.startup = ""
 	}
 	if changing && q.Action != "delete" {
 		var launch struct{ Path string }
@@ -40,7 +53,9 @@ func (a *Agent) launchChange(ctx context.Context, params json.RawMessage) (json.
 			return nil, err
 		}
 		a.disconnect()
-		a.profile = launch.Path
+		if a.settings.SessionProfile == "" {
+			a.profile = launch.Path
+		}
 	}
 	return result, nil
 }

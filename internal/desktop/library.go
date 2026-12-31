@@ -23,11 +23,17 @@ func (a *Agent) Search(ctx context.Context, query string) (json.RawMessage, erro
 // SelectSession resolves the stored workspace from the ID instead of trusting
 // a path supplied by the renderer. The server verifies ownership again on open.
 func (a *Agent) SelectSession(ctx context.Context, id string) (Settings, error) {
+	if id == "" {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.selectLaunch(a.settings.Workspace, "")
+	}
 	index, err := a.Library(ctx)
 	if err != nil {
 		return Settings{}, err
 	}
 	var rows []struct {
+		Profile   string `json:"launch_profile"`
 		ID        string `json:"session_id"`
 		Workspace string `json:"workspace"`
 	}
@@ -45,20 +51,32 @@ func (a *Agent) SelectSession(ctx context.Context, id string) (Settings, error) 
 		}
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		if a.closed || a.busy {
-			return Settings{}, errors.New("finish the active run first")
-		}
-		if row.Workspace != a.settings.Workspace {
-			if err := a.checkProcesses(); err != nil {
+		if row.Profile != "" {
+			// Trust only managed profiles and the explicit startup path.
+			params, _ := json.Marshal(map[string]string{"action": "activate", "path": row.Profile})
+			if _, err := rpc.Profiles(ctx, a.binary, a.startup, params); err != nil {
 				return Settings{}, err
 			}
-			a.disconnect()
-			if a.settings.Workspace != "" {
-				a.settings.References = nil
-			}
-			a.settings.Workspace = row.Workspace
 		}
-		return a.settings, nil
+		return a.selectLaunch(row.Workspace, row.Profile)
 	}
 	return Settings{}, errors.New("saved session not found")
+}
+
+func (a *Agent) selectLaunch(workspace, profile string) (Settings, error) {
+	if a.closed || a.busy {
+		return Settings{}, errors.New("finish the active run first")
+	}
+	if workspace != a.settings.Workspace || profile != a.settings.SessionProfile {
+		if err := a.checkProcesses(); err != nil {
+			return Settings{}, err
+		}
+		a.disconnect()
+		if workspace != a.settings.Workspace && a.settings.Workspace != "" {
+			a.settings.References = nil
+		}
+		a.settings.Workspace = workspace
+		a.settings.SessionProfile = profile
+	}
+	return a.settings, nil
 }

@@ -18,12 +18,13 @@ import (
 )
 
 type Settings struct {
-	MaxSteps   *int     `json:"maxSteps"`
-	Review     bool     `json:"review"`
-	References []string `json:"references"`
-	Workspace  string   `json:"workspace"`
-	Plan       bool     `json:"plan"`
-	Locked     bool     `json:"locked"`
+	SessionProfile string   `json:"sessionProfile,omitempty"`
+	MaxSteps       *int     `json:"maxSteps"`
+	Review         bool     `json:"review"`
+	References     []string `json:"references"`
+	Workspace      string   `json:"workspace"`
+	Plan           bool     `json:"plan"`
+	Locked         bool     `json:"locked"`
 }
 
 type Agent struct {
@@ -31,6 +32,7 @@ type Agent struct {
 	ask     string
 	flags   []string
 	profile string
+	startup string
 
 	// mu serializes workspace changes and run admission across Wails calls.
 	mu       sync.Mutex
@@ -46,7 +48,7 @@ func New(binary string, args []string) (*Agent, error) {
 		arg := args[i]
 		key, value, assigned := strings.Cut(arg, "=")
 		switch key {
-		case "-workspace", "--workspace", "-read-reference", "--read-reference":
+		case "-profile", "--profile", "-workspace", "--workspace", "-read-reference", "--read-reference":
 			if !assigned && i+1 < len(args) {
 				i++
 				value = args[i]
@@ -64,6 +66,11 @@ func New(binary string, args []string) (*Agent, error) {
 			path, err := filepath.Abs(value)
 			if err != nil {
 				return nil, err
+			}
+			if key == "-profile" || key == "--profile" {
+				a.profile = path
+				a.startup = path
+				continue
 			}
 			a.settings.Workspace = path
 		case "-ask", "--ask":
@@ -198,6 +205,7 @@ func (a *Agent) Configure(browse bool, plan, review *bool) (Settings, error) {
 	}
 	if next.Workspace != a.settings.Workspace && a.settings.Workspace != "" {
 		next.References = nil
+		next.SessionProfile = ""
 	}
 	if next.Workspace != a.settings.Workspace || next.Plan != a.settings.Plan || next.Review != a.settings.Review {
 		if err := a.checkProcesses(); err != nil {
@@ -272,8 +280,8 @@ func (a *Agent) acquire(running bool) (*rpc.Client, error) {
 	}
 	if a.client == nil {
 		flags := slices.Clone(a.flags)
-		if a.profile != "" {
-			flags = append(flags, "-profile", a.profile)
+		if profile := a.activeProfile(); profile != "" {
+			flags = append(flags, "-profile", profile)
 		}
 
 		if a.settings.MaxSteps != nil {

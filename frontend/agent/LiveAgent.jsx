@@ -97,7 +97,7 @@ export function LiveAgent({Workflows}) {
   }
   async function refresh() {
     const saved=await request('library')
-    list((saved||[]).map(s=>({id:s.session_id,pinned:!!s.pinned,title:s.title||s.session_id,workspace:s.workspace,day:new Date(s.updated).toLocaleDateString()})))
+    list((saved||[]).map(s=>({id:s.session_id,pinned:!!s.pinned,title:s.title||s.session_id,workspace:s.workspace,profile:s.launch_profile||'',day:new Date(s.updated).toLocaleDateString()})))
   }
   function reset(next='',messages=[],folder=workspace) {
     const key=id||workspace
@@ -116,8 +116,8 @@ export function LiveAgent({Workflows}) {
     } catch(e) { report(e) }
     finally { lock(false) }
   }
-  async function activate(row) {
-    if(!row || row.workspace===workspace)return
+  async function activate(row,opening=false) {
+    if(!row || (row.workspace===workspace&&(!opening||row.profile===(settings.sessionProfile||""))))return
     const next=await request('selectSession',{id:row.id})
     configure(next)
     backend({model:'GEKTOR'})
@@ -127,7 +127,7 @@ export function LiveAgent({Workflows}) {
     if (busy) return
     lock(true); warn('')
     try {
-      await activate(sessions.find(s=>s.id===next))
+      await activate(sessions.find(s=>s.id===next),true)
       reset(next,await history(next))
     }
     catch(e) { report(e) }
@@ -199,7 +199,7 @@ export function LiveAgent({Workflows}) {
     }
     if(busy) return
     activeSession.current=null
-    const payload=again||{task,images,session_id:freshTask?'':id,fork}
+    const payload=again||{task,images:freshTask?[]:images,session_id:freshTask?'':id,fork}
     retry(null)
     if(!again){attachImages([]);attach([])}
     if(!id)drafts.current.delete(workspace)
@@ -237,7 +237,7 @@ export function LiveAgent({Workflows}) {
     try {
       await activate(row)
       await request('session.'+row.action,{session_id:row.id,...params})
-      if(row.action==='delete'){if(row.id===id)reset();drafts.current.delete(row.id)}
+      if(row.action==='delete'){if(row.id===id){await releaseProfile();reset()}drafts.current.delete(row.id)}
       await refresh()
     } catch(e) { report(e) }
     finally { edit(null); lock(false) }
@@ -257,7 +257,18 @@ export function LiveAgent({Workflows}) {
     }catch(e){report(e)}
     finally{lock(false)}
   }
-  const createSession=task=>{reset();warn('');if(typeof task==='string' && task)send(task)}
+  async function releaseProfile(){
+    if(!settings.sessionProfile)return
+    configure(await request('selectSession',{id:''}))
+    backend({model:'GEKTOR'})
+  }
+  async function createSession(task){
+    try{
+      await releaseProfile()
+      reset();warn('')
+      if(typeof task==='string' && task)send(task)
+    }catch(e){report(e)}
+  }
   const title=current?.title || rows[0]?.text || 'New session'
   const [details,showDetails]=useState(false)
   const composer=<LiveDock {...{queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
