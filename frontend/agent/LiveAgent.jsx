@@ -68,6 +68,12 @@ export function LiveAgent({Workflows}) {
   const [failed,retry]=useState(null)
   const drafts=useRef(new Map())
   const [queue,queueDrafts]=useState([])
+  const [pending,setPending]=useState([])
+  const [advance,setAdvance]=useState(false)
+  const [editingInput,editInput]=useState(null)
+  const inputVersion=useRef(0)
+  const submitting=useRef(false)
+  const stopping=useRef(false)
   const [files,attach]=useState([])
   const [images,attachImages]=useState([])
   const [view,setView]=useState({labels:true,sys:false,details:0})
@@ -88,7 +94,8 @@ export function LiveAgent({Workflows}) {
   const [usage,meter]=useState([])
   const [progress,status]=useState('')
   const [fork,branch]=useState(false)
-  const [steer,setSteer]=useState(true)
+  const [steer,setSteer]=useState(null)
+  const [savingSteer,saveSteer]=useState(false)
   const [revision,renew]=useState(0)
   const {workspace,plan,locked}=settings
 
@@ -102,9 +109,9 @@ export function LiveAgent({Workflows}) {
   }
   function reset(next='',messages=[],folder=workspace) {
     const key=id||workspace
-    if(key)drafts.current.set(key,{text:/^\/(new|delete|workspace|history|sessions)(\s|$)/.test(text)?'':text,images,files,queue,limit,usage,failed})
+    if(key)drafts.current.set(key,{text:/^\/(new|delete|workspace|history|sessions)(\s|$)/.test(text)?'':text,images,files,queue,editingInput,limit,usage,failed})
     const saved=drafts.current.get(next||folder)
-    queueDrafts(saved?.queue||[]);attach(saved?.files||[])
+    setAdvance(false);editInput(saved?.editingInput||null);queueDrafts(saved?.queue||[]);attach(saved?.files||[])
     retry(saved?.failed);attachImages(saved?.images||[]);measure({state:'Idle'}); setLimit(saved?.limit||0); select(next); update(messages); draft(saved?.text||''); meter(saved?.usage||[]); branch(false); renew(n=>n+1)
   }
   async function setup(options) {
@@ -182,27 +189,87 @@ export function LiveAgent({Workflows}) {
     })
     return ()=>{off();window.removeEventListener('hashchange',route)}
   },[])
+  useEffect(()=>{
+    if(!workspace)return
+    setSteer(null)
+    let stale=false
+    request('input.steering',{persist:true}).then(r=>{if(!stale)setSteer(r.enabled)}).catch(e=>{if(!stale)report(e)})
+    return ()=>{stale=true}
+  },[workspace])
+
+  async function toggleSteer(enabled){
+    if(savingSteer||!workspace)return
+    saveSteer(true)
+    try{
+      const saved=await request('input.steering',{persist:true,run_id:run,enabled})
+      setSteer(saved.enabled)
+    }catch(e){report(e)}
+    finally{saveSteer(false)}
+  }
+
+  // A poll is only needed while a submitted message can be claimed by the agent.
+  useEffect(()=>{
+    if(!run||!pending.length)return
+    const version=inputVersion.current
+    const timer=setTimeout(async()=>{
+      try{
+        const result=await request('input.list',{run_id:run})
+        if(inputVersion.current===version)setPending(result.items)
+      }catch(e){
+        if(inputVersion.current===version){
+          setPending([])
+          if(!String(e).includes('run is no longer active'))report(e)
+        }
+      }
+    },500)
+    return ()=>clearTimeout(timer)
+  },[run,pending])
+
   async function control(method,params={}) {
     warn('')
     if(method==='respond' && gate?.kind!=='ask_user'){
       if(pendingReview.current)return false
       pendingReview.current={role:'review',gate,decision:params.answer==='y'?'approved':'denied'}
     }
-    try { await request(method,{run_id:run,...params}); return true }
+    if(method==='cancel')stopping.current=true
+    const version=method.startsWith('input.')?++inputVersion.current:0
+    try {
+      const result=await request(method,{run_id:run,...params})
+      if(version&&inputVersion.current===version)setPending(result.items)
+      return true
+    }
     catch(e) { if(method==='respond')pendingReview.current=null; report(e); return false }
   }
-  async function send(freshTask,again) {
-    const task=again?.task??(freshTask ?? (gate?reply:text)).trim()
+  const runNext=queue.length&&!busy&&!run&&!editingInput&&!text.trim()&&!images.length&&!fork&&id
+    ?()=>{queueDrafts(queue.slice(1));send({queued:queue[0]})}
+    :null
+  useEffect(()=>{
+    if(!advance||busy)return
+    setAdvance(false)
+    if(!panel&&!editing&&!workflow&&!stopping.current)runNext?.()
+  },[advance,busy])
+
+  async function send({freshTask,again,queued}={}) {
+    const task=queued??again?.task??(freshTask ?? (gate?reply:text)).trim()
     if(!task || !workspace) return
     if(run) {
       if(gate && gate.kind!=='ask_user') return
       if(gate) return control('respond',{answer:task})
-      if(!await control('input.steering',{enabled:steer})) return
-      if(await control('input.submit',{text:task})) draft(old=>old===text?'':old)
+      if(savingSteer||steer==null)return report(new Error('Wait for the steering preference before sending.'))
+      if(submitting.current)return
+      submitting.current=true
+      try{
+        if(!await control('input.steering',{enabled:steer}))return
+        if(await control('input.submit',{text:task})){
+          draft(old=>old===text?'':old)
+          attach(old=>old.filter(token=>!text.includes(token)))
+        }
+      }finally{submitting.current=false}
       return
     }
     if(busy) return
     activeSession.current=null
+    stopping.current=false
     const payload=again||{task,images:freshTask?[]:images,session_id:freshTask?'':id,fork}
     retry(null)
     if(!again){attachImages([]);attach([])}
@@ -214,6 +281,7 @@ export function LiveAgent({Workflows}) {
       const result=await request(session_id?(payload.fork?'session.fork':'session.resume'):'run',{session_id,task:payload.resume?'':task,images:payload.resume?[]:payload.images})
       measure(old=>({...old,state:'Completed',ended:Date.now()}))
       select(result.session_id)
+      setAdvance(true)
       update(old=>{
         const index=old.findLastIndex(r=>!r.event)
         const last=old[index]
@@ -230,6 +298,7 @@ export function LiveAgent({Workflows}) {
       report(e)
       update(old=>old.map(r=>r.streaming?{...r,streaming:false}:r))
     } finally {
+      inputVersion.current++;setPending([])
       pendingReview.current=null; ask(null); startRun(''); status('')
       await refresh().catch(report)
       lock(false)
@@ -273,12 +342,12 @@ export function LiveAgent({Workflows}) {
     try{
       await releaseProfile()
       reset();warn('')
-      if(typeof task==='string' && task)send(task)
+      if(typeof task==='string' && task)send({freshTask:task})
     }catch(e){report(e)}
   }
   const title=current?.title || rows[0]?.text || 'New session'
   const [details,showDetails]=useState(false)
-  const composer=<LiveDock reading={stats.reading} {...{queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,setSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
+  const composer=<LiveDock reading={stats.reading} {...{queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
   return <>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">

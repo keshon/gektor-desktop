@@ -48,7 +48,17 @@ Blank sampling fields inherit server settings. Zero is an explicit value.
 
 Use `/history query` to search saved conversations, `/memory` to manage facts,
 and `/retry` to resume a failed turn. Drafts are held in memory while switching
-sessions. During review, Enter queues text. Use the review buttons to decide.
+sessions.
+
+During a run, Enter sends a clarification. Click a pending message to edit
+or remove it before the agent receives it. `/steering on` lets new input skip
+tools that have not started. `/steering off` lets those tools proceed.
+Desktop and TUI share this preference.
+
+Tab or Ctrl/Cmd+Enter queues text for the next turn in this session. During
+review, Enter also queues text. Use the review buttons to decide. Queued
+tasks run in order after success. A draft, cancellation or failure pauses
+the queue. Use **Run next** to continue. Closing Desktop discards the queue.
 
 ## Code map
 

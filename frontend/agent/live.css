@@ -22,3 +22,6 @@
 .operator th:first-child {width:88px}
 .operator th:nth-child(2) {width:32%}
 .operator .file-review {display:flex;gap:8px;align-items:center;cursor:pointer}
+
+.queue-edit textarea { box-sizing:border-box; width:100%; min-height:4em; resize:vertical; color:inherit; font:inherit; background:var(--ggarry-bg-subtle); border:0; border-radius:8px; padding:8px }
+.queued button:disabled { opacity:.65; cursor:default }
