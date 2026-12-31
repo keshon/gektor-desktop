@@ -233,10 +233,10 @@ export default function Preview({Workflows}) {
   const shared={...preview,updateMessages,settingsRequest,requestSettings,rows:rows.map(r=>r.id===current?{...r,summary:'Singapore probes · timeout patch review'}:r),row,choose,createSession}
   return <PreviewContext.Provider value={shared}>
     {workflow && <React.Suspense fallback={null}><Workflows/></React.Suspense>}
-    <div hidden={workflow}><div className="shell" onKeyDown={e=>{if(open && e.key==='Escape') close()}}>
-    <div className="desktop-nav"><Sidebar allowFork onSettings={onSettings} {...{workspace,title,decision,choose,manage,createSession,sessions:rows}}/></div>
+    <div hidden={workflow}><div className="shell">
+    <div className="desktop-nav"><Sidebar allowFork onSettings={onSettings} {...{workspace,title,pendingSessionId:decision==='pending'?current:null,choose,manage,createSession,sessions:rows}}/></div>
     <dialog className="mobile-nav" ref={sessions} aria-label="Sessions">
-      <Sidebar allowFork onSettings={onSettings} mobile hide={()=>sessions.current.close()} {...{workspace,title,decision,choose,manage,createSession,sessions:rows}}/>
+      <Sidebar allowFork onSettings={onSettings} mobile hide={()=>sessions.current.close()} {...{workspace,title,pendingSessionId:decision==='pending'?current:null,choose,manage,createSession,sessions:rows}}/>
     </dialog>
     {editing && <EditSession row={editing} close={()=>manage(null)} remove={remove}
       save={name=>{setRows(old=>old.map(r=>r.id===editing.id?{...r,title:name}:r));manage(null)}}/>}
@@ -264,7 +264,7 @@ export default function Preview({Workflows}) {
         {inspector}
       </dialog>
     ) : (
-      <aside id="details" aria-label="Tool inspector" data-gg-scroll="" hidden={!open}>{open && inspector}</aside>
+      <aside id="details" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented)close()}} aria-label="Tool inspector" data-gg-scroll="" hidden={!open}>{open && inspector}</aside>
     )}
   </div></div>
   </PreviewContext.Provider>

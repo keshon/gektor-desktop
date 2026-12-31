@@ -148,8 +148,7 @@ export function LiveThread({view,setView,rows,title,workspace,browse,composer,ch
   function jump({id}){
     const target=document.getElementById(id)
     if(!target) return
-    const group=target.closest('details')
-    if(group) group.open=true
+    target.querySelector('[data-scope=thinking][data-part=trigger][aria-expanded=false]')?.click()
     return revealThreadTarget(target)
   }
   const inspector=panel && <Inspector close={close} findings={rows.filter(r=>r.event==='finding')} calls={calls} title="Session" call={selected} select={c=>show(c?.id||'list')} locate={c=>{close();requestAnimationFrame(()=>jump(c))}}/>
@@ -180,7 +179,7 @@ export function LiveThread({view,setView,rows,title,workspace,browse,composer,ch
         </Button>}
       </div>
     </header>
-    <main data-gg-scroll="" onKeyDown={e=>{if(e.key==='Escape'&&panel)close()}}>
+    <main data-gg-scroll="">
       <Thread label="GEKTOR conversation" markers={events} onMarkerSelect={jump} jumpTarget={gate?'review':undefined} jumpLabel={gate?'Review':'Latest'} composer={composer}>
         <article data-labels={view.labels}>{!rows.length?<div className="welcome">
           <img src="./gektor.png" width="56" alt=""/>
@@ -198,6 +197,6 @@ export function LiveThread({view,setView,rows,title,workspace,browse,composer,ch
     </main>
     {picture&&<Panel title="Image" close={()=>zoom(null)}><TurnImage source={picture} index={0}/></Panel>}
     {narrow?<dialog id="details" ref={drawer} aria-label="Tool inspector" data-gg-scroll="" onCancel={close}>{inspector}</dialog>:
-      <aside id="details" aria-label="Tool inspector" data-gg-scroll="" hidden={!panel}>{inspector}</aside>}
+      <aside id="details" onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented)close()}} aria-label="Tool inspector" data-gg-scroll="" hidden={!panel}>{inspector}</aside>}
   </>
 }

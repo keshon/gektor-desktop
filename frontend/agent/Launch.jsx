@@ -20,7 +20,7 @@ function validate(d,profiles,selected){
     if(!v.trim()||!Number.isFinite(+v)||name!=='Presence penalty'&&+v<0||['Top P','Min P'].includes(name)&&+v>1||name==='Top K'&&!Number.isInteger(+v))return 'Invalid '+name
   }
 }
-export function Launch({about,vision,providers,live,errorMessage,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
+export function Launch({initialSection='Model connection',readOnly,vision,providers,live,errorMessage,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
   const [selected,select]=useState(active)
   const [source,duplicateFrom]=useState(active)
   const [draft,set]=useState(profiles[active])
@@ -29,7 +29,8 @@ export function Launch({about,vision,providers,live,errorMessage,profiles,active
   const error=live?null:validate(draft,profiles,selected)
   const pick=i=>{select(i);set(profiles[i]);ask(false)}
   const change=k=>v=>set({...draft,[k]:v})
-  const [section,go]=useState(about?'About':'Model connection')
+  const [section,go]=useState(initialSection)
+  const disabled=blocked||!!readOnly?.[selected]
   const [leaving,leave]=useState(false)
   const sectionsList=['Model connection','Response settings','Identity and persona','Agent instructions','Network','Workspace','Profiles','About']
   const description={
@@ -64,13 +65,13 @@ export function Launch({about,vision,providers,live,errorMessage,profiles,active
       const [title,note]=switches[k]
       return <div key={k} className="wide work-switch">
         <div>{title}<small>{note}</small></div>
-        {live&&k==="Vision"?<small>{active===selected?vision:'Check after activation'}</small>:<Switch aria-label={title} checked={!!draft[k]} onCheckedChange={change(k)}/>}
+        {live&&k==="Vision"?<small>{active===selected?vision:'Check after activation'}</small>:<Switch disabled={disabled} aria-label={title} checked={!!draft[k]} onCheckedChange={change(k)}/>}
       </div>
     }
     const hints={'Post-history directive':'Extra instructions added after the conversation history.',Persona:'Describe the tone and style you prefer.'}
     if(['System prompt','Persona','Post-history directive'].includes(k))return <label className="wide op-field" key={k}>{k}
-      <textarea placeholder={hints[k]} value={draft[k]??''} onChange={e=>change(k)(e.target.value)}/></label>
-    const props={label:k==='Authentication'?'Method':k,value:draft[k]??'',set:change(k)}
+      <textarea disabled={disabled} placeholder={hints[k]} value={draft[k]??''} onChange={e=>change(k)(e.target.value)}/></label>
+    const props={disabled,label:k==='Authentication'?'Method':k,value:draft[k]??'',set:change(k)}
     const inherit=sampling.includes(k)
     return <div key={k} className={['Backend URL','Prompt preset','Your name','Proxy type'].includes(k)?'wide':''}>
       {choices[k]?<Pick {...props} options={live&&k==='Provider'?providers.map(p=>p.kind):choices[k]}/>:<Field {...props} placeholder={inherit?'Inherit':undefined}/>}
@@ -91,7 +92,8 @@ export function Launch({about,vision,providers,live,errorMessage,profiles,active
     onValueChange={v=>pick(Number(v))} items={items}/>
   const footer=leaving?<Confirm message="Discard unsaved changes?" cancel={()=>leave(false)} accept={close} action="Discard & close"/>:<>
     {errorMessage&&<small role="alert">{errorMessage}</small>}{error&&<small role="alert">{error}</small>}
-    {blocked&&(dirty||active!==selected)&&<small>Finish the turn and stop background jobs before saving.</small>}
+    {blocked?<small>Settings are read-only while GEKTOR is busy.</small>:
+      readOnly?.[selected]&&<small>Read-only profile. Duplicate it in Profiles to edit.</small>}
     <div className="op-actions">
       <div className="work-active">
         <Badge tone="ok">Active</Badge>
@@ -110,11 +112,11 @@ export function Launch({about,vision,providers,live,errorMessage,profiles,active
       <div><Action emphasis="medium" disabled={dirty||blocked} onClick={onWorkspace}>Manage folders</Action></div>
       {(dirty||blocked)&&<small>Save or discard changes and finish active jobs first.</small>}
     </>:section==='Profiles'?<>
-      <Field label="Profile name" value={draft.Name} set={change('Name')}/>
+      <Field disabled={disabled} label="Profile name" value={draft.Name} set={change('Name')}/>
       <div className="op-actions">
         <Action emphasis="medium" disabled={(dirty&&!live)||blocked||selected<0} onClick={()=>{duplicateFrom(selected);select(-1);set({...draft,Name:draft.Name+' copy'})}}>Duplicate</Action>
         <Action disabled={blocked||dirty||!active} onClick={async()=>{if(await onActivate(0)!==false)pick(0)}}>Follow default</Action>
-        <Action destructive disabled={blocked||dirty||active===selected||selected===0} onClick={()=>ask(true)}>Delete</Action>
+        <Action destructive disabled={disabled||dirty||active===selected||selected===0} onClick={()=>ask(true)}>Delete</Action>
       </div>
       {confirm&&<Confirm message={'Delete '+draft.Name+'?'} cancel={()=>ask(false)} accept={async()=>{if(await onRemove(selected)===false)return;select(active>selected?active-1:active);set(profiles[active]);ask(false)}} action="Delete"/>}
     </>:groups[section].map(([title,keys,hint])=>

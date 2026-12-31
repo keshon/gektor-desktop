@@ -1,6 +1,7 @@
 import {toast, Menu, NavSection, NavRow, Input, Button} from '@ggary/react'
 import React, {useState} from 'react'
-import {Icon, Popover} from '@ggary/react'
+import {Icon, Popover, SegmentedControl} from '@ggary/react'
+import {Panel} from './agent/Panel'
 import {projects, history} from './agent/History'
 
 export const streaming = 'streaming-demo'
@@ -20,7 +21,7 @@ export function Status({pending,onClick}) {
 
 saved.splice(2,0,{id:streaming,title:'Streaming demo',folder:0,day:'Today'})
 
-export function Sidebar({workspace,title,choose,decision,mobile,hide,sessions,createSession,manage,allowFork,onSettings}) {
+export function Sidebar({workspace,title,choose,pendingSessionId,mobile,hide,sessions,createSession,manage,allowFork,onSettings}) {
   const [query,filter]=useState('')
   const [search,showSearch]=useState(false)
   const [more,expand]=useState({})
@@ -50,11 +51,11 @@ export function Sidebar({workspace,title,choose,decision,mobile,hide,sessions,cr
         return <NavSection label={name} title={path} key={path} count={rows.length} expanded={expanded}
           onExpandedChange={next=>{filter('');fold({...collapsed,[path]:!next})}}
           icon={<Icon name={expanded?'folder-open':'folder'}/>}
-          indicator={!expanded && rows.some(r=>r.id===current) && decision==='pending' && <span className="signal" title={pendingLabel}/>}>
+          indicator={!expanded && rows.some(r=>r.id===pendingSessionId) && <span className="signal" title={pendingLabel}/>}>
           {visible.map(row=><React.Fragment key={row.id}>
             <NavRow label={row.title} current={row.id===title} onSelect={()=>choose(row.id)}
-              indicator={row.pinned?<Icon name="pin"/>:row.id===current && decision==='pending' && <span className="signal" role="img" aria-label={pendingLabel} title={pendingLabel}/>}
-              actions={manage && <Manage row={row} manage={manage} allowFork={allowFork}/>}/>
+              indicator={row.id===pendingSessionId?<span className="signal" role="img" aria-label={pendingLabel} title={pendingLabel}/>:row.pinned&&<Icon name="pin"/>}
+              actions={manage && <Manage row={row} manage={item=>{hide?.();manage(item)}} allowFork={allowFork}/>}/>
           </React.Fragment>)}
           {!query&&(trimmed||more[path])&&<Button size="sm" emphasis="minimal" className="more-sessions" aria-expanded={!!more[path]} onClick={()=>expand({...more,[path]:!more[path]})}>{trimmed?'Show more':'Show less'}</Button>}
         </NavSection>
@@ -139,9 +140,8 @@ export function Timeline({decision,jump,calls,compact,sent,events}) {
     trigger={props=><Button {...props} emphasis="minimal" size="sm" iconOnly={compact} aria-label="Search conversation" title="Search conversation"><Icon name="search"/>{!compact && 'Search'}</Button>}>
     <div className="event-map" data-gg-scroll="">
       <Input size="sm" className="filter" value={query} onValueChange={setQuery} placeholder="Search messages and tools…" aria-label="Search thread"/>
-      {tabs.length>1&&<div className="event-tabs">{tabs.map(tab=>
-        <button key={tab} aria-pressed={tab===active} onClick={()=>setFilter(tab)}>{tab}</button>
-      )}</div>}
+      {tabs.length>1&&<SegmentedControl size="sm" fullWidth label="Search filter" value={active} onValueChange={setFilter}
+        items={tabs.map(value=>({value,label:value}))}/>}
       <div data-gg-panel-list="" className="events" key={filter+query} data-gg-scroll="" data-gg-edge="">
         {entries.map(item=><button key={item.id+item.group+item.label} onClick={()=>{destination.current=jump(item);setOpen(false)}}>
           <span><Match text={item.label} query={needle}/>{(item.detail||item.search) && <small><Match text={excerpt(item,needle)} query={needle}/></small>}</span>{item.time&&<small>{item.time}</small>}
@@ -162,7 +162,7 @@ export function copyActions(row){
 
 export function Manage({row,manage,actions,allowFork}){
   async function select(action){
-    if(action!=='copy-id'&&action!=='copy-path')return manage({...row,action,deleting:action==='delete'})
+    if(action!=='copy-id'&&action!=='copy-path')return manage({...row,action,deleting:action==='delete',origin:document.querySelector('.manage[aria-expanded=true]')})
     const id=action==='copy-id'
     try{
       await navigator.clipboard.writeText(id?row.path.split(/[\\/]/).at(-1):row.path)
@@ -187,24 +187,17 @@ export function Manage({row,manage,actions,allowFork}){
 }
 
 export function EditSession({row,close,save,remove}){
-  const dialog=React.useRef(null)
   const [name,rename]=useState(row.name||row.title)
   const confirm=!!row.deleting
-  React.useLayoutEffect(()=>{
-    const previous=document.activeElement
-    const node=dialog.current
-    node.showModal()
-    return ()=>{
-      node.close()
-      requestAnimationFrame(()=>{
-        const fallback=document.querySelector('dialog[open] .new') || document.querySelector('header .manage')
-        ;(previous?.isConnected && previous!==document.body ? previous : fallback)?.focus({preventScroll:true})
-      })
-    }
-  },[])
-  return <dialog ref={dialog} className="edit-session" aria-label={confirm?'Delete session':'Rename session'} onCancel={close}>
-    <form onSubmit={e=>{e.preventDefault();if(confirm)remove();else if(name.trim())save(name.trim())}}>
-      <h2>{confirm?'Delete session?':'Rename session'}</h2>
+  React.useEffect(()=>()=>{
+    requestAnimationFrame(()=>{
+      if(document.activeElement!==document.body)return
+      const target=row.origin?.isConnected?row.origin:document.querySelector('header .manage')
+      target?.focus({preventScroll:true})
+    })
+  },[row.origin])
+  return <Panel size="sm" title={confirm?'Delete session?':'Rename session'} close={close}>
+    <form className="edit-session" onSubmit={e=>{e.preventDefault();if(confirm)remove();else if(name.trim())save(name.trim())}}>
       {confirm?<p>{window.gektor?'Permanently delete the saved session and its history? ':'Remove from this preview? '}{row.title}</p>:
         <Input aria-label="Session name" value={name} onValueChange={rename} maxLength={window.gektor?60:100}/>}
       <div>
@@ -212,7 +205,7 @@ export function EditSession({row,close,save,remove}){
         <Button type="submit" destructive={confirm} size="sm" disabled={!confirm&&!name.trim()}>{confirm?'Delete session':'Save'}</Button>
       </div>
     </form>
-  </dialog>
+  </Panel>
 }
 
 

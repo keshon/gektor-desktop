@@ -143,14 +143,14 @@ export function LivePanel(props){
         ...(reading?{'Prefill at last update':reading.done+' / '+reading.total}:{}),'Response limit':prefix?.max_output_tokens||data?.max_tokens},
       status:{'Session ID':current?.id,Workspace:settings.workspace,Mode:settings.plan?'Plan':'Act'}
     }
-    return <Diagnostics kind={k} facts={facts} events={['activity','run'].includes(k)?rows.map(r=>(r.time||'')+' \u00b7 '+(r.name||r.role)):[]} stage={progress} onSelect={command=>showPanel({command})} close={close} subtitle={progress||stats.state}>
+    return <Diagnostics kind={k} facts={facts} onSelect={command=>showPanel({command})} close={close} subtitle={progress||stats.state}>
       {alerts}
       {['run','activity'].includes(k)&&<Facts compact rows={{Verification:stats.verification}}/>}
       {['activity','run'].includes(k)&&<>
         {stats.request>0&&<Facts compact rows={{'Last request':stats.request,Transport:stats.transport,Attempt:stats.attempt,HTTP:stats.http||undefined,
           'Request (ms)':stats.duration,Outcome:stats.result}}/>}
         {stats.retry&&<Facts compact rows={{'Last automatic retry':stats.retry,'Delay (ms)':stats.delay}}/>}
-        {props.failed&&<>{props.failed.error!==error&&<small>{props.failed.error}</small>}<Action disabled={busy} onClick={()=>{close();props.retryTurn()}}>Retry failed turn</Action></>}
+        {props.failed&&<><small>{props.failed.error}</small><Action disabled={busy} onClick={()=>{close();props.retryTurn()}}>Retry failed turn</Action></>}
       </>}
       {['model','context'].includes(k)&&<>
         {reading?.detail&&<small>{reading.detail}</small>}

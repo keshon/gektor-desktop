@@ -57,8 +57,8 @@ export function CommandPanel({view,open,close,run,reason,prepare,session,workspa
     status:{Session:session.row.title,Workspace:workspace,Mode:mode,State:stage==='Review'?'Waiting for approval':stage||'Idle','Managed jobs':jobs,'Launch profile':profile.Name},
     about:{Product:'GEKTOR Desktop',Build:'Browser preview',Runtime:'In-memory fixtures',Revision:null}
   }
-  if(kind==='settings'||kind==='about')return <Launch about={kind==='about'} {...session.launch} onWorkspace={folders} close={close}/>
-  if(facts[kind]||kind==='usage'||kind==='spend')return <Diagnostics stage={stage} kind={kind} facts={facts} events={events} onSelect={open} close={close}
+  if(kind==='settings'||kind==='about')return <Launch initialSection={kind==='about'?'About':undefined} {...session.launch} onWorkspace={folders} close={close}/>
+  if(facts[kind]||kind==='usage'||kind==='spend')return <Diagnostics kind={kind} facts={facts} onSelect={open} close={close}
     subtitle={['activity','run'].includes(kind)?session.row.title+' · '+(stage==='Review'?'Waiting for approval':stage||'Idle'):undefined}>
     {kind==='usage'&&<Limits usage={usage} {...limits} apply={session.apply} blocked={blocked}/>}
     {kind==='spend'&&<Spend {...session.spend}/>}

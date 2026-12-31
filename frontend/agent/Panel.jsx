@@ -1,5 +1,5 @@
 import React,{useEffect,useRef} from 'react'
-import {Button,Icon,Input} from '@ggary/react'
+import {Button,Icon,Input,Dialog} from '@ggary/react'
 import './panel.css'
 
 export function Action({children,primary, ...props}){
@@ -12,26 +12,19 @@ export function Field({label,value,set,options,...props}){
     </select>:<Input size="sm" value={value} onValueChange={set} {...props}/>}
   </label>
 }
-export function Panel({title,close,children,back}){
-  const ref=useRef(null)
+export function Panel({title,close,children,back,size}){
+  const body=useRef(null)
   useEffect(()=>{
-    const dialog=ref.current
-    dialog.showModal()
-    return ()=>dialog.close()
-  },[])
-  useEffect(()=>{
-    const root=ref.current
-    root.querySelector('.op-body').scrollTop=0
-    ;(root.querySelector('[data-start] input')||root.querySelector('input:not(:disabled)')||root.querySelector('button')).focus()
+    const frame=requestAnimationFrame(()=>body.current?.querySelector('input:not(:disabled)')?.focus())
+    return ()=>cancelAnimationFrame(frame)
   },[title])
-  return <dialog ref={ref} className="agent-panel" aria-label={title} onCancel={e=>{e.preventDefault();close()}}>
-    <div className="op-head">
+  return <Dialog size={size} key={title} open closeOnOutside={false} onOpenChange={open=>{if(!open)close()}}
+    title={<span className="op-head">
       {back&&<Action iconOnly aria-label="All commands" onClick={back}><Icon name="arrow-left"/></Action>}
-      <strong>{title}</strong>{import.meta.env.DEV&&<small>Preview</small>}
-      <Action round iconOnly aria-label="Close" onClick={close}><Icon name="close"/></Action>
-    </div>
-    <div className="op-body" data-gg-scroll="">{children}</div>
-  </dialog>
+      {title}{import.meta.env.DEV&&<small>Preview</small>}
+    </span>}>
+    <div ref={body} className="op-body">{children}</div>
+  </Dialog>
 }
 export function Facts({rows,compact=false}){
   return <dl className="op-facts">{Object.entries(rows).filter(([,v])=>!compact||(v!=null&&v!=='')).map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v??'Unavailable'}</dd></React.Fragment>)}</dl>

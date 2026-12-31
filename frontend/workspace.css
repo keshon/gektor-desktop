@@ -67,11 +67,6 @@ html,body {overflow:clip}
 .usage-heading b {color:var(--level)}
 .archive {overscroll-behavior:contain}
 
-.event-tabs {display:flex;gap:4px;padding-bottom:8px;border-bottom:1px solid var(--ggarry-border-default)}
-.event-tabs button {background:none;border:none;color:inherit;font:inherit;cursor:pointer;border-radius:8px}
-.event-tabs button {font-size:12px;padding:5px 9px}
-.event-tabs button:hover {background:var(--ggarry-interaction-hover)}
-.event-tabs button[aria-pressed=true] {color:var(--ggarry-text-accent);background:var(--ggarry-interaction-selected)}
 .events {max-height:min(420px,55dvh);overflow:auto;overscroll-behavior:contain}
 .events span small {display:block;margin-top:3px}
 .events button>small {font-variant-numeric:tabular-nums}
@@ -124,7 +119,6 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
 .paths summary {font-size:12px;padding:4px 8px}
 
 .event-map {margin-top:0;width:min(288px,100vw - 52px)}
-.event-tabs {margin-top:8px}
 .events {max-height:min(350px,calc(100dvh - 266px));margin-block:4px 10px}
 .events span {overflow-wrap:anywhere}
 .events span small {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -163,12 +157,6 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
 .paths .file-review:has(:disabled) {cursor:default;color:var(--ggarry-text-muted)}
 
 
-.edit-session {width:min(360px,92vw);border:var(--rule);border-radius:14px;padding:18px;color:inherit;background:var(--ggarry-bg-surface);box-shadow:var(--ggarry-shadow-popover)}
-.edit-session::backdrop {background:rgb(18 28 44 / .22)}
-.edit-session form {display:grid;gap:16px;overflow-wrap:anywhere}
-.edit-session form>div {display:flex;align-items:center;justify-content:flex-end;gap:8px}
-.edit-session .remove {color:var(--ggarry-text-error);margin-right:auto}
-.edit-session input {width:100%;min-width:0}
 
 
 
@@ -208,7 +196,6 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
 .answer [data-gg-message-actions] button:hover {color:var(--ggarry-text-default)}
 .answer [data-scope=prose] a {color:var(--ggarry-text-accent)}
 
-.edit-session form>div {flex-wrap:wrap}
 
 /* Animate the shared track as well as the panel. Keep floating content's
    positioning transform free for the placement engine. */
@@ -222,7 +209,7 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
    animation:gektor-inspect 190ms var(--ggarry-easing-standard)
  }
  :is([data-scope=popover],[data-scope=menu],[data-scope=dialog],[data-scope=dropdown-menu])[data-part=content],
- [data-scope=composer-suggestions][data-part=panel],dialog.edit-session[open],
+ [data-scope=composer-suggestions][data-part=panel],
  .studio :is(.link-sheet,.graph-message,.run-strip,.focus-param){
    animation:gektor-surface 150ms var(--ggarry-easing-standard)
  }
@@ -269,3 +256,8 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
 .agent-disclosure::-webkit-details-marker{display:none}
 .agent-disclosure>[data-icon]{width:14px;height:14px;flex:none}
 details[open]>.agent-disclosure>[data-icon]{transform:rotate(90deg)}
+
+.event-map [data-scope=segmented-control][data-part=root] {margin-top:8px}
+.edit-session {display:grid;gap:16px;overflow-wrap:anywhere}
+.edit-session>div {display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.edit-session input {width:100%;min-width:0}

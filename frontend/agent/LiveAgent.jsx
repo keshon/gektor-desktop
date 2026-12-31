@@ -282,7 +282,7 @@ export function LiveAgent({Workflows}) {
         retry({...(saved?{task,session_id:saved,resume:true}:payload),error:e.message||String(e)})
       }
       measure(old=>({...old,state:stopped?'Stopped':'Failed',ended:Date.now()}))
-      report(e)
+      if(stopped)report(e)
       update(old=>old.map(r=>r.streaming?{...r,streaming:false}:r))
     } finally {
       forkParent.current=null
@@ -333,6 +333,8 @@ export function LiveAgent({Workflows}) {
     }catch(e){report(e)}
   }
   const title=current?.title || rows[0]?.text || 'New session'
+  // The first turn can ask for approval before the session reaches the saved index.
+  const sidebarSessions=run&&id&&!current?[{id,title,workspace},...sessions]:sessions
   const [details,showDetails]=useState(false)
   const retryTurn=()=>send({again:failed})
   const composer=<LiveDock startedAt={run?stats.started:undefined} help={panel?.command==='help'} retryTurn={retryTurn} reading={stats.reading} {...{queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
@@ -340,7 +342,7 @@ export function LiveAgent({Workflows}) {
     <Toaster/>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">
-      <div className="desktop-nav" inert={busy}><Sidebar onSettings={()=>showPanel({command:'settings'})} workspace={workspace||''} sessions={sessions} title={id}
+      <div className="desktop-nav" inert={busy}><Sidebar pendingSessionId={gate&&gate.kind!=='ask_user'?id:null} onSettings={()=>showPanel({command:'settings'})} workspace={workspace||''} sessions={sidebarSessions} title={id}
         choose={choose} manage={manage} createSession={createSession}/></div>
       {panel && panel.command!=='help' && <LivePanel retryTurn={retryTurn} key={panel.command} changed={()=>backend({model:'GEKTOR'})} folders={()=>{showPanel(null);showDetails(true)}} {...{prepare,showPanel,limit,setLimit,sessions,choose,rows,current,panel,settings,setup,busy,launch,usage,stats,progress,error,failed,compact}} close={()=>showPanel(null)}/>}
       {editing && <EditSession row={editing} close={()=>edit(null)} save={title=>changeSession(editing,{title})}
@@ -348,10 +350,13 @@ export function LiveAgent({Workflows}) {
       <LiveThread view={view} setView={setView} key={revision} {...{rows,title,workspace,composer,gate,control,busy,fork,branch,workflow}}
         current={current} manage={manage} browse={()=>setup({browse:true})}>
         <InputQueue {...{pending,queue,queueDrafts,control,run,editingInput,editInput,runNext,draft}}/>
-        {(error||failed)&&<div className="turn-error" role="alert">
-          <div>{error||failed.error}</div>
-          {failed&&!busy&&<Button size="sm" emphasis="minimal" onClick={retryTurn}>Retry failed turn</Button>}
-          {error&&error!==failed?.error&&<Button size="sm" emphasis="minimal" onClick={()=>warn('')}>Dismiss</Button>}
+        {failed&&<div className="turn-error" role="alert">
+          <div>{failed.error}</div>
+          {!busy&&<Button size="sm" emphasis="minimal" onClick={retryTurn}>Retry failed turn</Button>}
+        </div>}
+        {error&&<div className="turn-error" role="alert">
+          <div>{error}</div>
+          <Button size="sm" emphasis="minimal" onClick={()=>warn('')}>Dismiss</Button>
         </div>}
       </LiveThread>
     </div></div>
