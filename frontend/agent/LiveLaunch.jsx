@@ -19,11 +19,17 @@ function fields({Profile:p},network,providers){
   return draft
 }
 // Send the same editor sections as TUI. Go loads the source profile and preserves unedited fields.
+function connection(v){
+  return {kind:v.Provider,endpoint:v['Backend URL'],model:v.Model,auth:v.Authentication.toLowerCase(),'key-env':v['Key variable']}
+}
+function discoverModels(draft){
+  return request('profiles',{action:'models',sections:{model:connection(draft)}})
+}
 function edits(row,before,v){
   const changed=(...keys)=>keys.some(k=>v[k]!==before[k])
   const sections={}
   if(changed('Provider','Backend URL','Model','Authentication','Key variable')){
-    sections.model={kind:v.Provider,endpoint:v['Backend URL'],model:v.Model,auth:v.Authentication.toLowerCase(),'key-env':v['Key variable']}
+    sections.model=connection(v)
   }
   if(changed('Provider','Response tokens','Context','Reasoning effort','Reasoning summary',...Object.keys(sampling))){
     const g=sections.generation={max:v['Response tokens'],context:v.Context}
@@ -47,12 +53,6 @@ export function LiveLaunch({panel,settings,busy,close,folders,changed}){
   const notice=error&&<Banner tone="error" live="alert" title={error.title} onDismiss={data?()=>warn(null):undefined}>
     {error.detail&&<details><DisclosureLabel>Details</DisclosureLabel>{error.detail}</details>}
   </Banner>
-  async function browseModel(current){
-    warn(null)
-    try{
-      return await request('pickModel',{current})
-    }catch(e){warn({title:'Could not open the model picker. Enter the path manually.',detail:e.message||String(e)})}
-  }
   async function change(action,index,v,source){
     const row=data?.rows[index]
     const path=row?.Path||''
@@ -81,7 +81,7 @@ export function LiveLaunch({panel,settings,busy,close,folders,changed}){
     if(settings.workspace)request('agent.status').then(s=>vision(s.vision?'Supported':s.vision_known?'Unsupported':'Unknown')).catch(()=>vision('Unknown'))
   },[])
   if(!data)return <Panel title="Launch settings" close={close}>{notice||'Loading...'}</Panel>
-  return <Launch live browseModel={browseModel} initialSection={{about:'About',profile:'Profiles'}[panel.command]} readOnly={data.rows.map(r=>!r.Editable)} vision={capability} providers={data.providers} key={data.revision} profiles={profiles} active={data.active}
+  return <Launch live discoverModels={discoverModels} initialSection={{about:'About',profile:'Profiles'}[panel.command]} readOnly={data.rows.map(r=>!r.Editable)} vision={capability} providers={data.providers} key={data.revision} profiles={profiles} active={data.active}
     notice={notice} blocked={busy||pending} onSave={(i,v,source)=>change('save',i,v,source)} onRemove={i=>change('delete',i)}
     onActivate={i=>change('activate',i)} workspace={settings.workspace} onWorkspace={folders} close={close}/>
 }

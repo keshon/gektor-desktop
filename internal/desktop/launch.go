@@ -21,6 +21,8 @@ func (a *Agent) launchChange(ctx context.Context, params json.RawMessage) (json.
 		return nil, err
 	}
 	switch q.Action {
+	case "models":
+		return rpc.Profiles(ctx, a.binary, "", params)
 	case "", "list":
 		a.mu.Lock()
 		startup, path := a.startup, a.activeProfile()

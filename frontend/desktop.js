@@ -12,7 +12,6 @@ if (import.meta.env.PROD) {
       if (method === 'steps') return Call.ByName(agent+'SetStepLimit',params.steps)
       if (method === 'library') return Call.ByName(agent+'Library')
       if (method === 'selectSession') return Call.ByName(agent+'SelectSession',params.id)
-      if (method === 'pickModel') return Call.ByName(agent+'PickModel',params.current)
       if (method === 'pickFile') return Call.ByName(agent+'PickFile')
       if (method === 'reference') return Call.ByName(agent+'Reference',params.remove || '',params.add||'')
       if (method === 'settings') {

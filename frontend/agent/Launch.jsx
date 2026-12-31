@@ -1,6 +1,7 @@
-import {Select,Switch,Badge,Icon,Tooltip,Banner} from '@ggary/react'
+import {Select,Switch,Badge,Icon,Popover,Input,Banner} from '@ggary/react'
 import {Pick,WorkspacePanel,GroupTitle,PathLabel} from './WorkspacePanel'
 import React,{useState} from 'react'
+import {DisclosureLabel} from './DisclosureLabel'
 import {Action,Field,Confirm,Facts} from './Panel'
 
 export const exampleProfile={Name:'Default',Provider:'OpenAI',Model:'GPT-5.4','Backend URL':'https://api.example.invalid/v1',Authentication:'Environment','Key variable':'OPENAI_API_KEY','Response tokens':'4096',Context:'64000',Vision:true}
@@ -20,7 +21,45 @@ function validate(d,profiles,selected){
     if(!v.trim()||!Number.isFinite(+v)||name!=='Presence penalty'&&+v<0||['Top P','Min P'].includes(name)&&+v>1||name==='Top K'&&!Number.isInteger(+v))return 'Invalid '+name
   }
 }
-export function Launch({initialSection='Model connection',readOnly,browseModel,vision,providers,live,notice,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
+function ModelPicker({disabled,load,select}){
+  const [open,show]=useState(false)
+  const [models,setModels]=useState(null)
+  const [error,warn]=useState('')
+  const [query,filter]=useState('')
+  const pending=React.useRef(null)
+  function toggle(next){
+    show(next)
+    pending.current=null
+    if(!next)return
+    filter('');warn('');setModels(null)
+    const request=load()
+    pending.current=request
+    request.then(items=>{
+      if(pending.current===request)setModels(items||[])
+    }).catch(e=>{
+      if(pending.current===request)warn(e.message||String(e))
+    })
+  }
+  const matches=models?.filter(id=>id.toLowerCase().includes(query.trim().toLowerCase()))
+  return <Popover compact open={open} onOpenChange={toggle} title="Available models" closeButton placement="bottom-end"
+    trigger={button=><Action {...button} iconOnly emphasis="low" aria-label="List available models" title="List available models"
+      disabled={disabled}><Icon name="list"/></Action>}>
+    <div className="model-options">
+      {error?<Banner tone="error" live="alert" title="Could not list models. Enter the ID manually.">
+        <details><DisclosureLabel>Details</DisclosureLabel>{error}</details>
+      </Banner>:!models?<small role="status">Loading models...</small>:!models.length?
+        <small role="status">No models reported. Enter the ID manually.</small>:<>
+        <Input size="sm" autoFocus aria-label="Filter models" placeholder="Filter models" value={query} onValueChange={filter}/>
+        <div data-gg-panel-list="" data-gg-scroll="">
+          {matches.map(id=><button type="button" key={id} onClick={()=>{select(id);toggle(false)}}>{id}</button>)}
+          {!matches.length&&<small role="status">No matching models</small>}
+        </div>
+      </>}
+    </div>
+  </Popover>
+}
+
+export function Launch({initialSection='Model connection',readOnly,discoverModels,vision,providers,live,notice,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
   const [selected,select]=useState(active)
   const [source,duplicateFrom]=useState(active)
   const [draft,set]=useState(profiles[active])
@@ -72,14 +111,9 @@ export function Launch({initialSection='Model connection',readOnly,browseModel,v
     if(['System prompt','Persona','Post-history directive'].includes(k))return <label className="wide op-field" key={k}>{k}
       <textarea disabled={disabled} placeholder={hints[k]} value={draft[k]??''} onChange={e=>change(k)(e.target.value)}/></label>
     const props={disabled,label:k==='Authentication'?'Method':k,value:draft[k]??'',set:change(k)}
-    if(k==='Model'&&browseModel)return <div key={k} className="work-model">
+    if(k==='Model'&&discoverModels)return <div key={k} className="work-model">
       <Field {...props}/>
-      <Tooltip content="Browse model files" trigger={button=>
-        <Action {...button} iconOnly emphasis="low" aria-label="Browse model files" disabled={disabled}
-          onClick={async()=>{
-            const path=await browseModel(props.value)
-            if(path)props.set(path)
-          }}><Icon name="folder-open"/></Action>}/>
+      <ModelPicker disabled={disabled} load={()=>discoverModels(draft)} select={props.set}/>
     </div>
     const inherit=sampling.includes(k)
     return <div key={k} className={['Backend URL','Prompt preset','Your name','Proxy type'].includes(k)?'wide':''}>

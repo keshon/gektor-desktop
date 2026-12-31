@@ -23,6 +23,9 @@
 .work-footer .op-actions>small{flex:1}
 .work-footer [data-scope=banner] details{overflow-wrap:anywhere;max-height:18dvh;overflow:auto}
 .work-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ggarry-space-3) var(--ggarry-space-4);align-items:end}
+.model-options{width:min(320px,100vw - 56px);max-width:100%;overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ggarry-space-2)}
+.model-options [data-gg-panel-list]{max-height:32dvh;overflow:auto}
+.model-options button{overflow-wrap:anywhere;white-space:normal}
 .work-model{display:flex;align-items:end;gap:var(--ggarry-space-1)}
 .work-fields>*{min-width:0}
 .work-fields .wide{grid-column:1/-1}
