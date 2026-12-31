@@ -118,7 +118,8 @@ func (c *Client) Call(ctx context.Context, method string, params json.RawMessage
 	case c.out <- request{ID: id, Method: method, Params: bytes.Clone(params)}:
 		// Once admitted, a turn ends only on reply or disconnect. Stop uses cancel.
 		if IsRun(method) {
-			ctx = context.WithoutCancel(ctx)
+			r := <-ch
+			return r.value, r.err
 		}
 	case <-ctx.Done():
 		return nil, ctx.Err()

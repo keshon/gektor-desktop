@@ -49,15 +49,18 @@ func (a *Agent) SelectSession(ctx context.Context, id string) (Settings, error) 
 		if err != nil || !info.IsDir() || !filepath.IsAbs(row.Workspace) {
 			return Settings{}, fmt.Errorf("saved workspace unavailable: %s", row.Workspace)
 		}
-		a.mu.Lock()
-		defer a.mu.Unlock()
 		if row.Profile != "" {
+			a.mu.Lock()
+			startup := a.startup
+			a.mu.Unlock()
 			// Trust only managed profiles and the explicit startup path.
 			params, _ := json.Marshal(map[string]string{"action": "validate", "path": row.Profile})
-			if _, err := rpc.Profiles(ctx, a.binary, a.startup, params); err != nil {
+			if _, err := rpc.Profiles(ctx, a.binary, startup, params); err != nil {
 				return Settings{}, err
 			}
 		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
 		return a.selectLaunch(row.Workspace, row.Profile)
 	}
 	return Settings{}, errors.New("saved session not found")

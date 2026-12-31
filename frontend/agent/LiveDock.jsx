@@ -3,12 +3,12 @@ import {memoryText} from './memoryText'
 import {CommandList} from './CommandPanel'
 import {Panel} from './Panel'
 import {Activity} from './Activity'
-import React,{useEffect,useRef,useState} from 'react'
+import React,{useEffect,useRef} from 'react'
 import {Attachment,Button,Composer,ComposerSuggestions,ComposerToolbar,Icon,SegmentedControl} from '@ggary/react'
 import {InputQueue} from './InputQueue'
 import {SessionInfo} from './SessionInfo'
 
-export function LiveDock({help,retryTurn,reading,queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
+export function LiveDock({startedAt,help,retryTurn,reading,queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
   const {workspace='',plan,locked}=settings
   const root=useRef(null)
   const asking=gate?.kind==='ask_user'
@@ -154,8 +154,6 @@ export function LiveDock({help,retryTurn,reading,queue,queueDrafts,pending,editi
     e.preventDefault()
     enqueue()
   }
-  const [startedAt,start]=useState()
-  useEffect(()=>start(run?Date.now():undefined),[run])
   const spent=usage.input+usage.output
   function reason(name){
     if(name==='/retry'&&(!failed||busy))return 'No failed turn'

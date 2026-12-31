@@ -232,55 +232,74 @@ func (a *Agent) Request(ctx context.Context, method string, params json.RawMessa
 	case "profiles":
 		return a.launchChange(ctx, params)
 	case "tools.preferences", "mcp.manage", "spend.manage", "process.list", "process.inspect", "process.stop", "permission.list", "permission.check", "agent.status", "tools.list", "memory.manage", "input.list", "input.edit", "input.remove":
-	case "session.compact", "session.open", "session.rename", "session.pin", "session.delete", "respond", "cancel", "input.submit", "input.steering":
+	case "session.rename", "session.pin", "session.delete":
+		var q struct{ Workspace string }
+		if err := json.Unmarshal(params, &q); err != nil {
+			return nil, err
+		}
+		a.mu.Lock()
+		if a.closed || a.busy {
+			a.mu.Unlock()
+			return nil, errors.New("finish the active turn first")
+		}
+		a.busy = true
+		a.mu.Unlock()
+		defer a.release()
+		return rpc.ManageSession(ctx, a.binary, q.Workspace, method, params)
+	case "session.compact", "session.open", "respond", "cancel", "input.submit", "input.steering":
 	default:
 		if !running {
 			return nil, fmt.Errorf("unsupported method %q", method)
 		}
 	}
 
-	client, err := a.acquire(running)
+	var settings struct{ Confirm bool }
+	if method == "spend.manage" || method == "tools.preferences" {
+		if err := json.Unmarshal(params, &settings); err != nil {
+			return nil, err
+		}
+	}
+	exclusive := running || settings.Confirm
+	client, err := a.acquire(exclusive)
 	if err != nil {
 		return nil, err
 	}
-	if running {
-		defer func() {
-			a.mu.Lock()
-			a.busy = false
-			a.mu.Unlock()
-		}()
+	if exclusive {
+		defer a.release()
 	}
-	if method == "spend.manage" || method == "tools.preferences" {
-		var q struct{ Confirm bool }
-		if err := json.Unmarshal(params, &q); err != nil {
-			return nil, err
-		}
-		if q.Confirm {
-			a.mu.Lock()
-			defer a.mu.Unlock()
-			if a.busy || a.client != client {
-				return nil, errors.New("launch changed or busy")
-			}
-			if err := a.checkProcesses(); err != nil {
-				return nil, err
-			}
-			result, err := client.Call(ctx, method, params)
-			if err == nil {
-				a.disconnect()
-			}
-			return result, err
-		}
+	if !settings.Confirm {
+		return client.Call(ctx, method, params)
 	}
-	return client.Call(ctx, method, params)
+
+	// Keep the launch reserved, but let shutdown close a stalled transport.
+	a.mu.Lock()
+	err = a.checkProcesses()
+	a.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	result, err := client.Call(ctx, method, params)
+	a.mu.Lock()
+	if a.client == client && (err == nil || ctx.Err() != nil) {
+		a.disconnect()
+	}
+	a.mu.Unlock()
+	return result, err
 }
 
-func (a *Agent) acquire(running bool) (*rpc.Client, error) {
+func (a *Agent) release() {
+	a.mu.Lock()
+	a.busy = false
+	a.mu.Unlock()
+}
+
+func (a *Agent) acquire(exclusive bool) (*rpc.Client, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.closed || a.settings.Workspace == "" {
 		return nil, errors.New("open a workspace first")
 	}
-	if running && a.busy {
+	if exclusive && a.busy {
 		return nil, errors.New("already running")
 	}
 
@@ -317,7 +336,7 @@ func (a *Agent) acquire(running bool) (*rpc.Client, error) {
 		}
 		a.client = client
 	}
-	if running {
+	if exclusive {
 		a.busy = true
 	}
 	return a.client, nil

@@ -1,7 +1,13 @@
 package desktop
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestPlanLock(t *testing.T) {
@@ -68,5 +74,77 @@ func TestApplySettings(t *testing.T) {
 	next, err := a.selectLaunch("second", "other")
 	if err != nil || len(next.References) != 0 || next.SessionProfile != "other" {
 		t.Fatal(next, err)
+	}
+}
+
+// Stand in for a server that accepts a settings write but never replies.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "-serve" && os.Getenv("GEKTOR_TEST_STALL") == "1" {
+		input := json.NewDecoder(os.Stdin)
+		var req struct {
+			ID     int
+			Method string
+		}
+		for input.Decode(&req) == nil {
+			if req.Method == "process.list" {
+				fmt.Printf(`{"id":%d,"result":[]}`+"\n", req.ID)
+				continue
+			}
+			if err := os.WriteFile("waiting", nil, 0600); err != nil {
+				os.Exit(1)
+			}
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func TestShutdownDuringSettingsWrite(t *testing.T) {
+	t.Setenv("GEKTOR_TEST_STALL", "1")
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	a := Agent{binary: binary, settings: Settings{Workspace: dir}}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := a.Request(ctx, "tools.preferences", json.RawMessage(`{"confirm":true}`))
+		result <- err
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(dir + "/waiting"); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("server did not receive settings")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- a.ServiceShutdown() }()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(4 * time.Second):
+		cancel()
+		<-closed
+		t.Error("shutdown blocked behind settings")
+	}
+	if err := <-result; err == nil {
+		t.Fatal("missing disconnect error")
+	}
+}
+
+func TestInternalProfileActionRejected(t *testing.T) {
+	a := Agent{}
+	_, err := a.Request(t.Context(), "profiles", json.RawMessage(`{"action":"validate"}`))
+	if err == nil || !strings.Contains(err.Error(), "unsupported profile action") {
+		t.Fatal(err)
 	}
 }

@@ -16,38 +16,48 @@ func (a *Agent) activeProfile() string {
 }
 
 func (a *Agent) launchChange(ctx context.Context, params json.RawMessage) (json.RawMessage, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	var q struct{ Action, Path string }
 	if err := json.Unmarshal(params, &q); err != nil {
 		return nil, err
 	}
-	changing := q.Action != "" && q.Action != "list"
-	if changing {
-		if a.busy || a.closed {
-			return nil, fmt.Errorf("finish the active turn first")
-		}
-		if err := a.checkProcesses(); err != nil {
-			return nil, err
-		}
+	switch q.Action {
+	case "", "list":
+		a.mu.Lock()
+		startup, path := a.startup, a.activeProfile()
+		a.mu.Unlock()
+		params, _ = json.Marshal(map[string]string{"action": "list", "path": path})
+		return rpc.Profiles(ctx, a.binary, startup, params)
+	case "activate", "save", "delete":
+	default:
+		return nil, fmt.Errorf("unsupported profile action %q", q.Action)
 	}
-	if !changing {
-		params, _ = json.Marshal(map[string]string{"action": "list", "path": a.activeProfile()})
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.busy || a.closed {
+		return nil, fmt.Errorf("finish the active turn first")
 	}
-	if changing && q.Action != "delete" && a.settings.SessionProfile != "" && q.Path != a.settings.SessionProfile {
+	if q.Action != "delete" && a.settings.SessionProfile != "" && q.Path != a.settings.SessionProfile {
 		return nil, fmt.Errorf("this session has a saved profile; start a new session to switch profiles")
 	}
 	if q.Action == "delete" && (q.Path == a.profile || q.Path == a.activeProfile()) {
 		return nil, fmt.Errorf("switch profiles first")
 	}
-	result, err := rpc.Profiles(ctx, a.binary, a.startup, params)
+	if err := a.checkProcesses(); err != nil {
+		return nil, err
+	}
+	startup := a.startup
+	a.busy = true
+	a.mu.Unlock()
+	result, err := rpc.Profiles(ctx, a.binary, startup, params)
+	a.mu.Lock()
+	a.busy = false
 	if err != nil {
 		return nil, err
 	}
 	if q.Action == "delete" && q.Path == a.startup {
 		a.startup = ""
 	}
-	if changing && q.Action != "delete" {
+	if q.Action != "delete" {
 		var launch struct{ Path string }
 		if err := json.Unmarshal(result, &launch); err != nil {
 			return nil, err

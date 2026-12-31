@@ -45,6 +45,7 @@ export function LiveAgent({Workflows}) {
   const [busy,lock]=useState(false)
   const [run,startRun]=useState('')
   const activeSession=useRef(null)
+  const forkParent=useRef(null)
   const pendingReview=useRef(null)
   const [gate,ask]=useState(null)
   const [reply,answer]=useState('')
@@ -65,9 +66,12 @@ export function LiveAgent({Workflows}) {
     const saved=await request('library')
     list((saved||[]).map(s=>({id:s.session_id,pinned:!!s.pinned,title:s.title||s.session_id,workspace:s.workspace,profile:s.launch_profile||'',day:new Date(s.updated).toLocaleDateString()})))
   }
+  function sessionState(){
+    return {text,images,files,queue,editingInput,limit,usage,failed,stats}
+  }
   function reset(next='',messages=[],folder=workspace) {
     const key=id||workspace
-    if(key)drafts.current.set(key,{text:/^\/(new|delete|workspace|history|sessions)(\s|$)/.test(text)?'':text,images,files,queue,editingInput,limit,usage,failed,stats})
+    if(key)drafts.current.set(key,{...sessionState(),text:/^\/(new|delete|workspace|history|sessions)(\s|$)/.test(text)?'':text})
     const saved=drafts.current.get(next||folder)
     setAdvance(false);editInput(saved?.editingInput||null);queueDrafts(saved?.queue||[]);attach(saved?.files||[])
     retry(saved?.failed);attachImages(saved?.images||[]);measure(saved?.stats||{state:'Idle'}); setLimit(saved?.limit||0); select(next); update(messages); draft(saved?.text||''); meter(saved?.usage||emptyUsage); branch(false); renew(n=>n+1)
@@ -82,8 +86,8 @@ export function LiveAgent({Workflows}) {
     } catch(e) { report(e) }
     finally { lock(false) }
   }
-  async function activate(row,opening=false) {
-    if(!row || (row.workspace===workspace&&(!opening||row.profile===(settings.sessionProfile||""))))return
+  async function activate(row) {
+    if(!row || (row.workspace===workspace&&row.profile===(settings.sessionProfile||"")))return
     const next=await request('selectSession',{id:row.id})
     configure(next)
     backend({model:'GEKTOR'})
@@ -93,7 +97,7 @@ export function LiveAgent({Workflows}) {
     if (busy) return
     lock(true); warn('')
     try {
-      await activate(sessions.find(s=>s.id===next),true)
+      await activate(sessions.find(s=>s.id===next))
       reset(next,await readHistory(request,next))
     }
     catch(e) { report(e) }
@@ -105,7 +109,17 @@ export function LiveAgent({Workflows}) {
     window.addEventListener('hashchange',route)
     const off=subscribe(e=>{
       switch(e.event) {
-        case 'run_start': activeSession.current=e.session_id; startRun(e.run_id); select(e.session_id); break
+        case 'run_start': {
+          const parent=forkParent.current
+          if(parent&&parent.id!==e.session_id){
+            drafts.current.set(parent.id,parent.state)
+            queueDrafts([]);editInput(null);setLimit(0);meter(emptyUsage)
+          }
+          forkParent.current=null
+          activeSession.current=e.session_id
+          startRun(e.run_id);select(e.session_id)
+          break
+        }
         case 'backend': backend({model:e.model?.split(/[\\/]/).pop() || 'GEKTOR',context_limit:e.context_limit}); break
         case 'outcome':case 'prompt_budget':case 'progress':
           measure(s=>runStats(s,e))
@@ -232,6 +246,13 @@ export function LiveAgent({Workflows}) {
     activeSession.current=null
     stopping.current=false
     const payload=again||{task,images:freshTask?[]:images,session_id:freshTask?'':id,fork}
+    if(payload.fork&&payload.session_id){
+      // Commit the split only once the core has created the branch.
+      const state=sessionState()
+      if(!again)Object.assign(state,{text:'',images:[],files:[]})
+      else state.failed=null
+      forkParent.current={id:payload.session_id,state}
+    }
     measure({started:Date.now(),state:'Running',calls:0,steps:0})
     if(again)update(old=>[...old,{role:'warning',event:'retry',name:'Retrying failed turn',text:again.error,time:clock()}])
     retry(null)
@@ -262,6 +283,7 @@ export function LiveAgent({Workflows}) {
       report(e)
       update(old=>old.map(r=>r.streaming?{...r,streaming:false}:r))
     } finally {
+      forkParent.current=null
       inputVersion.current++;setPending([])
       pendingReview.current=null; ask(null); startRun(''); status('')
       await refresh().catch(report)
@@ -273,8 +295,7 @@ export function LiveAgent({Workflows}) {
     if(busy) return
     lock(true); warn('')
     try {
-      await activate(row)
-      await request('session.'+row.action,{session_id:row.id,...params})
+      await request('session.'+row.action,{session_id:row.id,workspace:row.workspace,...params})
       if(row.action==='delete'){if(row.id===id){await releaseProfile();reset()}drafts.current.delete(row.id)}
       await refresh()
     } catch(e) { report(e) }
@@ -312,7 +333,7 @@ export function LiveAgent({Workflows}) {
   const title=current?.title || rows[0]?.text || 'New session'
   const [details,showDetails]=useState(false)
   const retryTurn=()=>send({again:failed})
-  const composer=<LiveDock help={panel?.command==='help'} retryTurn={retryTurn} reading={stats.reading} {...{queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
+  const composer=<LiveDock startedAt={run?stats.started:undefined} help={panel?.command==='help'} retryTurn={retryTurn} reading={stats.reading} {...{queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
   return <>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">
