@@ -2,9 +2,10 @@
  --dialog-width:850px;max-block-size:calc(100dvh - 28px);border-radius:16px;overflow:hidden
 }
 [data-scope=dialog][data-part=content]:has(.work-layout)>header{
- height:52px;padding:0 var(--ggarry-space-4);display:flex;justify-content:space-between;align-items:center;border-bottom:var(--rule)
+ height:44px;padding:0 var(--ggarry-space-3) 0 var(--ggarry-space-4);display:flex;justify-content:space-between;align-items:center;border-bottom:var(--rule)
 }
 [data-scope=dialog][data-part=body]:has(>.work-layout){padding:0;overflow:hidden;min-height:0}
+[data-scope=dialog][data-part=content]:has(.work-layout)>header [data-part=close]{margin:0;border-radius:var(--ggarry-radius-full)}
 .work-title{display:flex;gap:10px;align-items:center;font-size:var(--ggarry-font-size-reading);font-weight:600}
 .work-title small,.work-layout small{color:var(--ggarry-text-muted);font-size:var(--ggarry-font-size-sm);font-weight:400;line-height:1.45}
 .work-title small{font-size:var(--ggarry-font-size-xs)}

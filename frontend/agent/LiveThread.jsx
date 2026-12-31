@@ -61,7 +61,7 @@ function conversation(rows,running,view) {
       events.push({id,label:row.gate.tool||row.gate.kind,group:'Reviews',detail:row.gate.resource,kind:'review'})
       continue
     }
-    const label=row.name || (user?'You':row.role==='reasoning'?'Thinking':'GEKTOR')
+    const label=row.name || (row.role==='system'?'System message':user?'You':row.role==='reasoning'?'Thinking':'GEKTOR')
     const detail=part.call?.path || row.text || ''
     const issue=part.call?.error||row.role==='warning'
     events.push({id,label,time:row.time,detail:detail.slice(0,100),search:row.text,
@@ -102,7 +102,7 @@ function Response({view,parts,older,density,selected,inspect}) {
     if(!Array.isArray(block)) return block
     const trace=block.map(p=>p.call?
       <Tool key={p.id} call={p.call} inspect={inspect} selected={selected}/>:
-      <div id={p.id} key={p.id}> {p.role==='system'?<small>SYS {p.text}</small>:<Thinking key={view.details} defaultOpen={view.details===1} streaming={p.streaming}>{p.text}</Thinking>}</div>)
+      <div id={p.id} key={p.id}> {p.role==='system'?<Thinking words={{thought:'System message'}} defaultOpen>{p.text}</Thinking>:<Thinking key={view.details} defaultOpen={view.details===1} streaming={p.streaming}>{p.text}</Thinking>}</div>)
     const tools=block.filter(p=>p.call)
     if(!older || !tools.length) return <div key={i} data-gg-trace=""><Stack gap="none">{trace}</Stack></div>
     const failed=tools.filter(p=>p.call.error).length
@@ -152,10 +152,7 @@ export function LiveThread({view,setView,rows,title,workspace,browse,composer,ch
     if(group) group.open=true
     return revealThreadTarget(target)
   }
-  const inspector=panel && <>
-    <div className="drawer-title"><h2>Tool inspector</h2><Button size="sm" emphasis="minimal" iconOnly aria-label="Close inspector" onClick={close}><Icon name="close"/></Button></div>
-    <Inspector findings={rows.filter(r=>r.event==='finding')} calls={calls} title="Session" call={selected} select={c=>show(c?.id||'list')} locate={c=>{close();requestAnimationFrame(()=>jump(c))}}/>
-  </>
+  const inspector=panel && <Inspector close={close} findings={rows.filter(r=>r.event==='finding')} calls={calls} title="Session" call={selected} select={c=>show(c?.id||'list')} locate={c=>{close();requestAnimationFrame(()=>jump(c))}}/>
   return <>
     <header>
       <h1>{title}</h1>

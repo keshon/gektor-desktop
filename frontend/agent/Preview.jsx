@@ -225,10 +225,7 @@ export default function Preview({Workflows}) {
     close()
     requestAnimationFrame(()=>jump({id:item.id}))
   }
-  const inspector=<>
-    <div className="drawer-title"><h2>Tool inspector</h2><Button size="sm" emphasis="minimal" iconOnly aria-label="Close inspector" onClick={close}><Icon name="close"/></Button></div>
-    <Inspector calls={calls} call={call} select={setCall} locate={locate}/>
-  </>
+  const inspector=<Inspector close={close} calls={calls} call={call} select={setCall} locate={locate}/>
   const preview=usePreviewState(workspace,isCurrent&&decision==='pending',decide,title)
   const [settingsRequest,requestSettings]=React.useState(false)
   const onSettings=()=>requestSettings(true)
