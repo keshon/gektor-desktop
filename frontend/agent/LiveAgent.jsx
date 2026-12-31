@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react'
-import {toolEvent,contextStats,finishStep} from './events'
+import {readHistory,toolEvent,contextStats,finishStep} from './events'
 import {LiveThread} from './LiveThread'
 import {LivePanel} from './LivePanel'
 import {LiveDock} from './LiveDock'
@@ -9,48 +9,6 @@ import './live.css'
 
 const clock=()=>new Date().toTimeString().slice(0,5)
 const {request, subscribe} = window.gektor || {}
-
-async function history(session_id) {
-  const messages = []
-  const pending = new Map()
-  for (let start=1;;) {
-    const {rows,total} = await request('session.open',{session_id,start,count:10})
-    for (const row of rows || []) {
-      if(row.role==='user' && row.text?.startsWith('[harness]')) row.role='system'
-      let {text='',next_offset}=row
-      while (next_offset) {
-        const page=await request('session.open',{session_id,start:row.id,count:1,offset:next_offset})
-        text+=page.rows[0].text
-        next_offset=page.rows[0].next_offset
-      }
-      if(row.role==='tool' && pending.has(row.call_id)){
-        Object.assign(pending.get(row.call_id),{text,failed:row.failed,status:row.status})
-        pending.delete(row.call_id)
-        continue
-      }
-      // Only pair archive metadata with results by the original call ID.
-      if(row.role!=='assistant'){
-        messages.push({...row,text})
-        continue
-      }
-      const [body,...parts]=text.split(/\n(?=Historical reasoning: |Tool call \S+ \S+ )/)
-      for(const part of parts){
-        const match=part.match(/^Tool call (\S+) (\S+) ([\s\S]*)$/)
-        if(!match){
-          messages.push({role:'reasoning',text:part.slice('Historical reasoning: '.length)})
-          continue
-        }
-        const [,call,name,args]=match
-        const tool={role:'tool',call,name,args}
-        pending.set(call,tool)
-        messages.push(tool)
-      }
-      if(body) messages.push({...row,text:body})
-    }
-    start+=rows?.length || 0
-    if (!rows?.length || start>total) return messages
-  }
-}
 
 function append(rows,role,text) {
   const last=rows.at(-1)
@@ -136,7 +94,7 @@ export function LiveAgent({Workflows}) {
     lock(true); warn('')
     try {
       await activate(sessions.find(s=>s.id===next),true)
-      reset(next,await history(next))
+      reset(next,await readHistory(request,next))
     }
     catch(e) { report(e) }
     finally { lock(false) }

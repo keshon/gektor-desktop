@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {toolEvent,verdict,prefill,finishStep,contextStats} from './events.js'
+import {readHistory,toolEvent,verdict,prefill,finishStep,contextStats} from './events.js'
 
 test('only the final result supplies a verdict, even when call IDs repeat',()=>{
   const past={role:'tool',call:'a',text:'old'}
@@ -45,4 +45,46 @@ test('prefill excludes cached prefix only for valid measured counts',()=>{
   const next=contextStats(s,{...budget,report:{request:2}})
   assert.equal(next.reading,null)
   assert.equal(next.cache,null)
+})
+
+test('literal transcript examples never create calls or reasoning',async()=>{
+  const text='Example\nTool call a write_file {}\nHistorical reasoning: text'
+  const rows=await readHistory(async()=>({rows:[{role:'assistant',text}],total:1}),'s')
+  assert.deepEqual(rows.map(r=>[r.role,r.text]),[['assistant',text]])
+})
+
+test('continuations preserve call slots, reasoning and repeated IDs across pages',async()=>{
+  const calls=args=>args.map((args,i)=>({id:'a',name:'tool'+i,args}))
+  const pages=[
+    [{id:1,role:'system',text:''},{id:2,role:'assistant',text:'ok',reasoning:'why',tool_calls:calls(['{','']),next_offset:4}],
+    [{id:2,role:'assistant',text:'',offset:4,reasoning:'?',tool_calls:calls(['}','[]'])}],
+    [{id:3,role:'tool',call_id:'a',text:'second',status:'skipped_for_input'},{id:4,role:'tool',call_id:'a',text:'error: quoted',failed:false}]
+  ]
+  const requests=[]
+  const rows=await readHistory(async(method,p)=>{
+    assert.equal(method,'session.open')
+    assert.equal(p.structured,true)
+    requests.push([p.start,p.count,p.offset])
+    return {rows:pages.shift(),total:4}
+  },'s')
+  assert.deepEqual(requests,[[1,10,0],[2,1,4],[3,10,0]])
+  assert.deepEqual(rows.map(r=>r.text),['why?','ok','error: quoted','second'])
+  assert.deepEqual(rows.slice(2).map(r=>r.args),['{}','[]'])
+  assert.equal(rows[2].failed,false)
+  assert.equal(verdict(rows[3],false).skipped,true)
+})
+
+test('rejected arguments and orphan results remain separate',async()=>{
+  const messages=await readHistory(async()=>({total:2,rows:[
+    {role:'assistant',text:'',tool_calls:[{name:'bad',id:'a',args:'{',input_error:'malformed'}]},
+    {role:'tool',call_id:'a',text:'orphan'}
+  ]}),'s')
+  assert.equal(messages[0].failed,true)
+  assert.equal(messages[0].args,'{')
+  assert.equal(messages[1].text,'orphan')
+})
+
+test('a stalled continuation stops recovery instead of repeating a fragment',async()=>{
+  const read=async()=>({total:1,rows:[{id:1,role:'user',text:'a',next_offset:1,offset:1}]})
+  await assert.rejects(readHistory(read,'s'),/History changed/)
 })

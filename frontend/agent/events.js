@@ -63,7 +63,9 @@ export function finishStep(rows,e,time){
     if(text)next.push({role,text,time})
   }
   for(const c of e.tool_calls||[]){
-    next.push({role:'tool',time,name:c.name,args:typeof c.args==='string'?c.args:JSON.stringify(c.args),call:c.id})
+    const tool={role:'tool',time,name:c.name,args:typeof c.args==='string'?c.args:JSON.stringify(c.args),call:c.id}
+    if(c.input_error)tool.inputError=c.input_error
+    next.push(tool)
   }
   return next
 }
@@ -76,4 +78,46 @@ export function contextStats(s,e){
   if(e.phase==='prefill')return {...s,reading:prefill(e),cache:null}
   if(e.phase==='request_done')return {...s,prefix:e.prompt_prefix,cache:e.cache_known?e.cached:undefined}
   return s
+}
+
+// Read one archive page at a time. Continuations keep the same call slots.
+export async function readHistory(request,session_id){
+  const messages=[]
+  const page=(start,count,offset=0)=>request('session.open',{session_id,structured:true,start,count,offset})
+  for(let start=1;;){
+    const {rows,total}=await page(start,10)
+    if(!rows?.length&&start<=total)throw Error('Missing history page')
+    for(const row of rows||[]){
+      while(row.next_offset){
+        const part=(await page(row.id,1,row.next_offset)).rows?.[0]
+        if(!part||part.id!==row.id||part.role!==row.role||part.offset!==row.next_offset||
+          (part.next_offset&&part.next_offset<=part.offset)||
+          part.tool_calls?.length!==row.tool_calls?.length)throw Error('History changed while opening. Reopen this session.')
+        row.text+=part.text
+        row.reasoning=(row.reasoning||'')+(part.reasoning||'')
+        row.tool_calls?.forEach((call,i)=>{
+          const more=part.tool_calls[i]
+          if(call.id!==more.id||call.name!==more.name)throw Error('Tool call changed while opening history.')
+          call.args+=more.args
+          call.input_error=(call.input_error||'')+(more.input_error||'')
+        })
+        row.next_offset=part.next_offset
+      }
+      if(row.role==='assistant'){
+        for(const part of finishStep([],row)){
+          if(part.inputError)Object.assign(part,{failed:true,status:'invalid_json',text:part.inputError})
+          messages.push(part)
+        }
+      }else if(row.role==='tool'){
+        const tool=row.call_id&&messages.findLast(m=>m.role==='tool'&&m.call===row.call_id&&!('text' in m))
+        const result={text:row.text,status:row.status,failed:row.failed??(row.text.startsWith('error:')||row.text.includes('\nerror:'))}
+        if(tool)Object.assign(tool,result)
+        else messages.push({role:'tool',...result})
+      }else if(row.text?.trim()){
+        messages.push({role:row.role,text:row.text})
+      }
+    }
+    start+=rows?.length||0
+    if(start>total)return messages
+  }
 }
