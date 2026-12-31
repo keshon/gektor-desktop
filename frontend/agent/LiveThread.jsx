@@ -4,10 +4,35 @@ import {verdict} from './events'
 import {Panel} from './Panel'
 import {Review} from './Review'
 import {Badge,Button,Icon,Stack,StepGroup,Thinking,Thread,Turn,revealThreadTarget,trackHorizontalScroll} from '@ggary/react'
-import {Status,Timeline,Manage} from '../Navigation'
+import {Status,ViewMenu,Timeline,Manage} from '../Navigation'
 import {Inspector} from './Inspector'
 import {Tool} from './History'
 import {Answer,UserTurn} from './Answer'
+
+function TurnImage({source,index,zoom}){
+  const button=useRef(null)
+  const [src,set]=useState(typeof source==='string'?source:null)
+  useEffect(()=>{
+    if(typeof source==='string')return
+    const {session_id,attachment}=source
+    let stale=false
+    const observer=new IntersectionObserver(([entry])=>{
+      if(!entry.isIntersecting)return
+      observer.disconnect()
+      window.gektor.request('session.image',{session_id,attachment,full:!zoom})
+        .then(url=>{if(!stale)set(url)}).catch(()=>{if(!stale)set('')})
+    },{rootMargin:'240px'})
+    observer.observe(button.current)
+    return ()=>{stale=true;observer.disconnect()}
+  },[source,zoom])
+  const label=source.name||'Image '+(index+1)
+  if(src==='')return <small>{label} - image unavailable</small>
+  if(!src)return <span ref={button} className="image-loading" role="status">Loading image...</span>
+  if(!zoom)return <img className="full-image" src={src} alt={label}/>
+  return <button type="button" className="turn-image" onClick={()=>zoom(source)}>
+    <img alt={'Open image '+(index+1)} title={label} src={src}/>
+  </button>
+}
 
 function tool(row,id,running) {
   let args
@@ -39,7 +64,7 @@ function conversation(rows,running,view) {
     const label=row.name || (user?'You':row.role==='reasoning'?'Thinking':'GEKTOR')
     const detail=part.call?.path || row.text || ''
     const issue=part.call?.error||row.role==='warning'
-    events.push({id,label,tool:!!part.call,time:row.time,detail:detail.slice(0,100),search:row.text,
+    events.push({id,label,time:row.time,detail:detail.slice(0,100),search:row.text,
       group:issue?'Errors':row.child||row.name?.includes('agent')?'Agents':'Messages',
       kind:issue?'error':'message',preview:detail.slice(0,120)})
   }
@@ -89,8 +114,8 @@ function Response({view,parts,older,density,selected,inspect}) {
   })}</Stack>
 }
 
-export function LiveThread({view,rows,title,workspace,browse,composer,children,gate,control,busy,current,manage,fork,branch,workflow}) {
-  const [density,setDensity]=useState('Standard')
+export function LiveThread({view,setView,rows,title,workspace,browse,composer,children,gate,control,busy,current,manage,fork,branch,workflow}) {
+  const {density}=view
   const [picture,zoom]=useState(null)
   const [panel,show]=useState(null)
   const [width,resize]=useState(window.innerWidth)
@@ -148,7 +173,8 @@ export function LiveThread({view,rows,title,workspace,browse,composer,children,g
       }}/>
       <Status pending={gate && gate.kind!=='ask_user'} onClick={()=>jump({id:'review'})}/>
       <div className="header-actions" data-gg-compact="">
-        {events.length>0&&<Timeline {...{events,jump,density,setDensity}} compact/>}
+        {events.length>0&&<Timeline {...{events,jump}} compact/>}
+        <ViewMenu {...{density,view,setView}} setDensity={density=>setView(v=>({...v,density}))}/>
         {(calls.length>0||rows.some(r=>r.event==='finding'))&&<Button size="sm" emphasis="minimal" iconOnly ref={toggle} aria-label="Tool inspector" aria-controls="details" aria-expanded={!!panel}
           title={panel?'Hide tool inspector':'Show tool inspector'} onClick={()=>{origin.current=toggle.current;show(panel?null:'list')}}>
           <Icon name="sidebar"/>
@@ -163,7 +189,7 @@ export function LiveThread({view,rows,title,workspace,browse,composer,children,g
           {workspace?<small>{workspace}</small>:<Button disabled={busy} onClick={browse}>Open folder</Button>}
         </div>:<Stack gap="loose">
           {turns.map((t,i)=>t.user?<div key={t.id} id={t.id}><UserTurn who="You" time={t.time} attachment={t.parts[0].images?.map((src,i)=>
-              <button type="button" className="turn-image" key={i} onClick={()=>zoom(src)}><img alt={'Open image '+(i+1)} src={src}/></button>) }>{t.parts[0].text}</UserTurn></div>:
+              <TurnImage key={i} source={src} index={i} zoom={zoom}/>) }>{t.parts[0].text}</UserTurn></div>:
             <div className={i<turns.length-1?'past':undefined} key={t.id} aria-busy={!!t.parts.at(-1).streaming}><Turn who="GEKTOR" time={t.time}>
               <Response view={view} parts={t.parts} older={i<turns.length-1} {...{density,selected,inspect}}/>
             </Turn></div>)}
@@ -171,7 +197,7 @@ export function LiveThread({view,rows,title,workspace,browse,composer,children,g
         </Stack>}{children}</article>
       </Thread>
     </main>
-    {picture&&<Panel title="Image" close={()=>zoom(null)}><img className="full-image" src={picture} alt="Attached image"/></Panel>}
+    {picture&&<Panel title="Image" close={()=>zoom(null)}><TurnImage source={picture} index={0}/></Panel>}
     {narrow?<dialog id="details" ref={drawer} aria-label="Tool inspector" data-gg-scroll="" onCancel={close}>{inspector}</dialog>:
       <aside id="details" aria-label="Tool inspector" data-gg-scroll="" hidden={!panel}>{inspector}</aside>}
   </>

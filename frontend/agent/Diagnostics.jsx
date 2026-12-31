@@ -7,7 +7,7 @@ import {WorkspacePanel,Pick,GroupTitle} from './WorkspacePanel'
 
 const pages={run:'Run',usage:'Usage & limits',spend:'API spend',context:'Model & context',status:'Session'}
 export function Diagnostics({kind,facts,events,stage,onSelect,close,children,subtitle}){
-  const page=({activity:'run',model:'context',about:'status'})[kind]||kind
+  const page=({activity:'run',model:'context'})[kind]||kind
   const items=events.map((event,i)=>{
     const [timeLabel,...title]=event.split(' \u00b7 ')
     return {id:String(i),timeLabel,title:title.join(' '),tone:i===events.length-1 && stage ? (stage==='Review'?'warn':stage==='Failed'?'error':'running') : undefined}
@@ -20,12 +20,11 @@ export function Diagnostics({kind,facts,events,stage,onSelect,close,children,sub
         {items.length?<Timeline label="Run activity" items={items}/>:<small>No events yet</small>}
       </div>
     </>}
-    {page==='context'&&<Facts rows={facts.model}/>}
+    {page==='context'&&<Facts compact rows={facts.model}/>}
     {page==='context'&&<>
-      <div className="diag-section"><GroupTitle hint="The latest prompt uses part of the window. The rest is available for the response.">Context window · tokens</GroupTitle><Facts rows={facts.context}/></div>
+      <div className="diag-section"><GroupTitle hint="The latest prompt uses part of the window. The rest is available for the response.">Context window · tokens</GroupTitle><Facts compact rows={facts.context}/></div>
     </>}
-    {page==='status'&&<Facts rows={facts.status}/>}
-    {page==='status'&&<details open={kind==='about'}><summary>About GEKTOR</summary><Facts rows={facts.about}/></details>}
+    {page==='status'&&<Facts compact rows={facts.status}/>}
     {children}
   </WorkspacePanel>
 }

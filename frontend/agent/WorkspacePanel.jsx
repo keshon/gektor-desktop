@@ -4,8 +4,15 @@ import './workspace-panel.css'
 
 const sectionIcons={
   'Model connection':'cloud','Response settings':'settings','Identity and persona':'user',
-  'Agent instructions':'file',Network:'globe',Workspace:'folder',Profiles:'users',
+  'Agent instructions':'file',Network:'globe',Workspace:'folder',Profiles:'users',About:'status-info',
   Run:'clock','Model & context':'cloud','Usage & limits':'chart','API spend':'database',Session:'chat'
+}
+
+export function PathLabel({value}){
+  if(!value||!/^(?:[A-Za-z]:[\\/]|[\\/])/.test(value))return value
+  const label=value.split(/[\\/]/).filter(Boolean).at(-1)
+  return <Tooltip openDelay={200} content={<span className="work-full-path">{value}</span>} trigger={props=>
+    <span {...props} tabIndex={0} className="work-path">{label}</span>}/>
 }
 
 export function GroupTitle({children,hint}){

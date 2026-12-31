@@ -153,7 +153,7 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
 .usage-card {margin-top:0}
 .usage-card code {overflow-wrap:anywhere}
 .event-map .filter {font-size:12px}
-.events button {display:grid;grid-template-columns:42px minmax(0,1fr)}
+.events button {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start}
 .session-trigger:focus-visible,.action:focus-visible {outline:2px solid var(--ggarry-border-accent);outline-offset:1px}
 @media(max-height:500px){.events{max-height:30dvh}}
 
@@ -177,8 +177,6 @@ main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;
 .usage-heading b,article p strong {font-weight:600}
 @container composer (max-width:398px) { .run-controls {gap:4px} }
 
-.thread-detail {display:grid;gap:7px;border-top:var(--rule);padding-top:10px}
-.thread-detail strong {font-weight:600}
 .events mark {background:var(--ggarry-interaction-selected);color:var(--ggarry-text-accent);border-radius:3px}
 .recent-calls h2 {margin-bottom:10px}
 .recent-calls button {display:grid;grid-template-columns:1fr auto;gap:4px}

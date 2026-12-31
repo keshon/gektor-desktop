@@ -246,7 +246,7 @@ func (a *Agent) Request(ctx context.Context, method string, params json.RawMessa
 		a.mu.Unlock()
 		defer a.release()
 		return rpc.ManageSession(ctx, a.binary, q.Workspace, method, params)
-	case "session.compact", "session.open", "respond", "cancel", "input.submit", "input.steering":
+	case "session.compact", "session.open", "session.image", "respond", "cancel", "input.submit", "input.steering":
 	default:
 		if !running {
 			return nil, fmt.Errorf("unsupported method %q", method)

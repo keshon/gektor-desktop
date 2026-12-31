@@ -1,6 +1,6 @@
 import {Menu, NavSection, NavRow, Input, Button} from '@ggary/react'
 import React, {useState} from 'react'
-import {Icon, Popover, SegmentedControl} from '@ggary/react'
+import {Icon, Popover} from '@ggary/react'
 import {projects, history} from './agent/History'
 
 export const streaming = 'streaming-demo'
@@ -61,7 +61,7 @@ export function Sidebar({workspace,title,choose,decision,mobile,hide,sessions,cr
       })}
       {!sessions.some(s=>s.title.toLowerCase().includes(query.toLowerCase())) && <small>{query?'No matches':'No saved sessions'}</small>}
     </nav>
-    <footer><small>{window.gektor?'Local agent':'Desktop preview'}</small>
+    <footer>{!window.gektor&&<small>Desktop preview</small>}
       {onSettings&&<Button size="sm" emphasis="minimal" onClick={()=>{hide?.();onSettings()}}><Icon name="settings"/>Settings</Button>}
     </footer>
   </div>
@@ -98,7 +98,33 @@ function Match({text,query}){
   return !query || at<0?text:<>{text.slice(0,at)}<mark>{text.slice(at,at+query.length)}</mark>{text.slice(at+query.length)}</>
 }
 
-export function Timeline({decision,jump,calls,compact,density,setDensity,sent,events}) {
+function excerpt({detail,search},needle){
+  if(!needle||detail?.toLowerCase().includes(needle))return detail||search
+  const i=search?.toLowerCase().indexOf(needle)??-1
+  if(i<0)return detail||search
+  return (i>24?'\u2026':'')+search.slice(Math.max(0,i-24),i+needle.length+80)
+}
+
+export function ViewMenu({density,setDensity,view,setView}){
+  const items=[{type:'submenu',label:'Tool history',value:'tools',items:
+    ['Summary','Standard','Detailed'].map((value,i)=>({type:'radio',value,checked:density===value,
+      label:['Collapse all','Expand failures','Expand all'][i]}))}]
+  if(view)items.push(
+    {type:'submenu',label:'Thinking',value:'thinking',items:['Collapsed','Expanded','Hidden'].map((label,i)=>
+      ({type:'radio',label,value:String(i),checked:view.details===i}))},
+    {type:'separator'},
+    {type:'checkbox',label:'System messages',value:'sys',checked:view.sys},
+    {type:'checkbox',label:'Message labels',value:'labels',checked:view.labels})
+  function select(key){
+    if(key==='sys'||key==='labels')setView(v=>({...v,[key]:!v[key]}))
+    else if(['0','1','2'].includes(key))setView(v=>({...v,details:Number(key)}))
+    else setDensity(key)
+  }
+  return <Menu placement="bottom-end" label="View" items={items} onSelect={select}
+    trigger={props=><Button {...props} aria-label="View" title="View" size="sm" emphasis="minimal" iconOnly><Icon name="eye"/></Button>}/>
+}
+
+export function Timeline({decision,jump,calls,compact,sent,events}) {
   const [open,setOpen]=useState(false)
   const destination=React.useRef(null)
   const [filter,setFilter]=useState('All')
@@ -118,14 +144,10 @@ export function Timeline({decision,jump,calls,compact,density,setDensity,sent,ev
       )}</div>}
       <div data-gg-panel-list="" className="events" key={filter+query} data-gg-scroll="" data-gg-edge="">
         {entries.map(item=><button key={item.id+item.group+item.label} onClick={()=>{destination.current=jump(item);setOpen(false)}}>
-          <small>{item.time}</small><span><Match text={item.label} query={needle}/>{item.detail && <small><Match text={item.detail} query={needle}/></small>}</span>
+          <span><Match text={item.label} query={needle}/>{(item.detail||item.search) && <small><Match text={excerpt(item,needle)} query={needle}/></small>}</span>{item.time&&<small>{item.time}</small>}
         </button>)}
         {!entries.length && <small>No events found</small>}
       </div>
-      {(!events||events.some(e=>e.tool))&&<div className="thread-detail"><strong>Thread detail</strong>
-        <SegmentedControl fullWidth label="Thread detail" value={density} onValueChange={setDensity} items={['Summary','Standard','Detailed'].map(label=>({label,value:label}))}/>
-      </div>}
-
     </div>
   </Popover>
 }

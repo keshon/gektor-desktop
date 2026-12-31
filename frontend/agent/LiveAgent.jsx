@@ -36,7 +36,7 @@ export function LiveAgent({Workflows}) {
   const stopping=useRef(false)
   const [files,attach]=useState([])
   const [images,attachImages]=useState([])
-  const [view,setView]=useState({labels:true,sys:false,details:0})
+  const [view,setView]=useState({labels:true,sys:false,details:0,density:'Standard'})
   const prepare=v=>draft(old=>[old,'Use memory_save to save one concise fact from this conversation. Tell me exactly what you saved. My request: '+v].filter(Boolean).join('\n'))
   const [limit,setLimit]=useState(0)
   const [editing,edit]=useState(null)
@@ -344,7 +344,7 @@ export function LiveAgent({Workflows}) {
       {panel && panel.command!=='help' && <LivePanel retryTurn={retryTurn} key={panel.command} changed={()=>backend({model:'GEKTOR'})} folders={()=>{showPanel(null);showDetails(true)}} {...{prepare,showPanel,limit,setLimit,sessions,choose,rows,current,panel,settings,setup,busy,launch,usage,stats,progress,error,failed,compact}} close={()=>showPanel(null)}/>}
       {editing && <EditSession row={editing} close={()=>edit(null)} save={title=>changeSession(editing,{title})}
         remove={()=>changeSession(editing,{confirm:true})}/>}
-      <LiveThread view={view} key={revision} {...{rows,title,workspace,composer,gate,control,busy,fork,branch,workflow}}
+      <LiveThread view={view} setView={setView} key={revision} {...{rows,title,workspace,composer,gate,control,busy,fork,branch,workflow}}
         current={current} manage={manage} browse={()=>setup({browse:true})}>
         <InputQueue {...{pending,queue,queueDrafts,control,run,editingInput,editInput,runNext,draft}}/>
         {(error||failed)&&<div className="turn-error" role="alert">

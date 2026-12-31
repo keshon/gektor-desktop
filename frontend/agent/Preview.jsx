@@ -8,7 +8,7 @@ import { Dock } from './Dock'
 import {Answer,UserTurn} from './Answer'
 import { Reading } from './Reading'
 import { Past, Tool, history } from './History'
-import {saved, reading, streaming, Manage, EditSession, Sidebar, Timeline, Status, current} from '../Navigation'
+import {saved, reading, streaming, Manage, EditSession, Sidebar, ViewMenu, Timeline, Status, current} from '../Navigation'
 const file = 'internal/probe/client.go'
 const before = `func singaporeClient() *http.Client {
     return &http.Client{
@@ -249,7 +249,8 @@ export default function Preview({Workflows}) {
       {isCurrent && <Status pending={decision==='pending'} onClick={()=>jump({id:'review',group:'Reviews'})}/>}
       <div className="header-actions" ref={actions} data-gg-compact="">
         {isCurrent && back && <Button size="sm" emphasis="minimal" iconOnly aria-label="Back to reading" title="Back to reading" onClick={returnToReading}><Icon name="arrow-left"/></Button>}
-        {isCurrent && <Timeline compact={room<(back?170:138)} {...{decision,jump,calls,density,setDensity,sent}}/>}
+        {isCurrent && <Timeline compact={room<(back?170:138)} {...{decision,jump,calls,sent}}/>}
+        {isCurrent && <ViewMenu {...{density,setDensity}}/>}
         {isCurrent && <Button size="sm" emphasis="minimal" iconOnly={room<(back?245:213)} ref={toggle} aria-label="Tool inspector" aria-controls="details" aria-expanded={open}
           title={open ? 'Hide tool inspector' : 'Show tool inspector'} onClick={()=>{origin.current=null; setCall(null); setOpen(!open)}}>
           <Icon name="sidebar"/>{room>=(back?245:213) && 'Inspector'}

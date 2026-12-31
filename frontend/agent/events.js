@@ -108,7 +108,7 @@ export function contextStats(s,e){
 // Read one archive page at a time. Continuations keep the same call slots.
 export async function readHistory(request,session_id){
   const messages=[]
-  const page=(start,count,offset=0)=>request('session.open',{session_id,structured:true,start,count,offset})
+  const page=(start,count,offset=0)=>request('session.open',{session_id,structured:true,attachments:true,start,count,offset})
   for(let start=1;;){
     const {rows,total}=await page(start,10)
     if(!rows?.length&&start<=total)throw Error('Missing history page')
@@ -138,8 +138,10 @@ export async function readHistory(request,session_id){
         const result={text:row.text,status:row.status,failed:row.failed??(row.text.startsWith('error:')||row.text.includes('\nerror:'))}
         if(tool)Object.assign(tool,result)
         else messages.push({role:'tool',...result})
-      }else if(row.text?.trim()){
-        messages.push({role:row.role,text:row.text})
+      }else if(row.text?.trim()||row.images?.length){
+        const message={role:row.role,text:row.text}
+        if(row.images?.length)message.images=row.images.map(({id,name})=>({session_id,attachment:id,name}))
+        messages.push(message)
       }
     }
     start+=rows?.length||0

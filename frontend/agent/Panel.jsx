@@ -33,8 +33,8 @@ export function Panel({title,close,children,back}){
     <div className="op-body" data-gg-scroll="">{children}</div>
   </dialog>
 }
-export function Facts({rows}){
-  return <dl className="op-facts">{Object.entries(rows).map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v??'Unavailable'}</dd></React.Fragment>)}</dl>
+export function Facts({rows,compact=false}){
+  return <dl className="op-facts">{Object.entries(rows).filter(([,v])=>!compact||(v!=null&&v!=='')).map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v??'Unavailable'}</dd></React.Fragment>)}</dl>
 }
 export function Confirm({message,action,accept,cancel}){
   return <div className="op-card" role="alert"><strong>{message}</strong><div className="op-actions">

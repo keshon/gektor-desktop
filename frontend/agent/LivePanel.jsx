@@ -3,6 +3,7 @@ import {Panel,Action,Confirm,Field,Facts} from './Panel'
 import {Memory} from './Memory'
 import {Diagnostics,Elapsed,Limits,Spend} from './Diagnostics'
 import {SessionSearch} from './CommandPanel'
+import {PathLabel} from './WorkspacePanel'
 import {Jobs,Servers} from './Connections'
 import {LiveLaunch} from './LiveLaunch'
 import {Rules,Catalog} from './Operator'
@@ -104,7 +105,7 @@ export function LivePanel(props){
   const [data,set]=useState(null)
   const [problem,warn]=useState('')
   const [version,refresh]=useState(0)
-  const diagnostics=['activity','run','status','about','context','model','usage','spend'].includes(k)
+  const diagnostics=['activity','run','status','context','model','usage','spend'].includes(k)
   useEffect(()=>{
     let stale=false
     async function read(){
@@ -117,7 +118,7 @@ export function LivePanel(props){
           status:p.Exited?(p.Stopped?'Stopped':p.Error?'Failed':'Exited'):p.PID?'Running':'Starting'
         }))
       }
-      if(['status','about','model','context','usage'].includes(k))return request('agent.status')
+      if(['model','context','usage'].includes(k))return request('agent.status')
     }
     warn('')
     read().then(v=>{if(!stale)set(v)}).catch(e=>{if(!stale)warn(e.message||String(e))})
@@ -135,20 +136,20 @@ export function LivePanel(props){
         'First token (ms)':stats.first&&stats.first-stats.started,
         'Duration (ms)':stats.ended?stats.ended-stats.started:stats.started&&<Elapsed started={stats.started}/>,
         [turn?.estimated?'Estimated tokens':'Tokens']:turn?turn.input+turn.output:undefined},
-      model:{Model:launch.context_limit?launch.model:data?.model,Backend:data?.backend,Profile:data?.profile||'Default',
-        Transport:stats.transport,Streaming:data?.stream?.toString(),Vision:data?.vision_known?data.vision?.toString():undefined},
+      model:{Model:<PathLabel value={data?.model||launch.model}/>,Backend:data?.backend,
+        Profile:data&&<PathLabel value={data.profile||'Default'}/>,
+        Streaming:data&&(data.stream?'On':'Off'),Vision:data?.vision_known?(data.vision?'Supported':'Unsupported'):undefined},
       context:{Window:launch.context_limit||data?.context_limit,[report?.backend_estimated||!report&&!reading&&last?.estimated?'Estimated prompt':'Prompt']:prompt,Cached:cached,
         ...(reading?{'Prefill at last update':reading.done+' / '+reading.total}:{}),'Response limit':prefix?.max_output_tokens||data?.max_tokens},
-      status:{Session:current?.id,Profile:data?.profile||'Default','Step limit':data?.max_steps===0?'Unlimited':data?.max_steps,Workspace:settings.workspace,Mode:settings.plan?'Plan':'Act',State:progress||stats.state},
-      about:{Application:'GEKTOR Desktop',Transport:'stdio RPC','Frontend bundle':new URL(import.meta.url).pathname.split('/').pop()}
+      status:{'Session ID':current?.id,Workspace:settings.workspace,Mode:settings.plan?'Plan':'Act'}
     }
     return <Diagnostics kind={k} facts={facts} events={['activity','run'].includes(k)?rows.map(r=>(r.time||'')+' \u00b7 '+(r.name||r.role)):[]} stage={progress} onSelect={command=>showPanel({command})} close={close} subtitle={progress||stats.state}>
       {alerts}
-      {['run','activity'].includes(k)&&<Facts rows={{Result:stats.outcome||stats.state,Verification:stats.verification||undefined}}/>}
+      {['run','activity'].includes(k)&&<Facts compact rows={{Verification:stats.verification}}/>}
       {['activity','run'].includes(k)&&<>
-        {stats.request>0&&<Facts rows={{'Last request':stats.request,Attempt:stats.attempt,HTTP:stats.http||undefined,
+        {stats.request>0&&<Facts compact rows={{'Last request':stats.request,Transport:stats.transport,Attempt:stats.attempt,HTTP:stats.http||undefined,
           'Request (ms)':stats.duration,Outcome:stats.result}}/>}
-        {stats.retry&&<Facts rows={{'Last automatic retry':stats.retry,'Delay (ms)':stats.delay}}/>}
+        {stats.retry&&<Facts compact rows={{'Last automatic retry':stats.retry,'Delay (ms)':stats.delay}}/>}
         {props.failed&&<>{props.failed.error!==error&&<small>{props.failed.error}</small>}<Action disabled={busy} onClick={()=>{close();props.retryTurn()}}>Retry failed turn</Action></>}
       </>}
       {['model','context'].includes(k)&&<>
@@ -169,7 +170,7 @@ export function LivePanel(props){
     </Diagnostics>
   }
   const titles={compact:'Compact session',permissions:'Permission rules',tools:'Tool inventory',mcp:'MCP servers',history:'History',sessions:'Sessions',memory:'Memory',processes:'Background processes',quit:'Quit GEKTOR Desktop'}
-  if(k==='profile'||k==='settings')return <LiveLaunch {...props}/>
+  if(k==='profile'||k==='settings'||k==='about')return <LiveLaunch {...props}/>
 
   return <Panel close={close} title={titles[k]}>
     {alerts}

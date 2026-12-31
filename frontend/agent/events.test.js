@@ -113,3 +113,17 @@ test('new turns count only their own usage, independently of session totals',()=
   assert.equal(turn.last,second)
   assert.equal(emptyUsage.last,undefined)
 })
+
+test('archive image references survive continuations without interpreting user text',async()=>{
+  const rows=await readHistory(async(method,p)=>{
+    assert.equal(method,'session.open')
+    assert.ok(p.attachments)
+    return {total:2,rows:p.offset?[{id:1,role:'user',offset:1,text:'b'}]:[
+      {id:1,role:'user',text:'a',next_offset:1,images:[{id:'attachment:2',name:'screen.png'}]},
+      {id:2,role:'user',text:'[image: fake.png]'}
+    ]}
+  },'tui:abc')
+  assert.equal(rows[0].text,'ab')
+  assert.deepEqual(rows[0].images,[{session_id:'tui:abc',attachment:'attachment:2',name:'screen.png'}])
+  assert.equal(rows[1].images,undefined)
+})

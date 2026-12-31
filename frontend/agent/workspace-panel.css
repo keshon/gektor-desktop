@@ -86,7 +86,6 @@
 .work-group-title [data-icon]{width:14px;height:14px}
 .work-switch{justify-content:space-between;gap:var(--ggarry-space-4)}
 .work-switch small{display:block;margin-top:var(--ggarry-space-1)}
-.work-active b{color:var(--ggarry-text-default);font-weight:var(--ggarry-font-weight-medium);margin-inline-start:var(--ggarry-space-1)}
 .work-layout .op-facts dd{margin:0}
 .work-layout .op-facts dd,.diag-metrics dd{font-weight:var(--ggarry-font-weight-medium)}
 @media(max-width:680px){
@@ -99,3 +98,13 @@
  .work-group[data-group=Sampling] .work-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
  .work-group[data-group=Reasoning] .work-switch{grid-column:auto}
 }
+
+.work-active {flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:13px}
+.work-active strong,.work-active>span:last-child,.work-path {display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.work-active strong {max-width:45%;flex-shrink:0;font-weight:var(--ggarry-font-weight-medium)}
+.work-active>span:last-child {color:var(--ggarry-text-muted)}
+.work-path {max-width:100%;cursor:help}
+.work-full-path {overflow-wrap:anywhere;white-space:normal}
+.work-active:has(.work-path) {min-width:120px}
+.image-loading {display:inline-grid;place-items:center;width:min(100%,210px);height:128px;border-radius:10px;background:var(--ggarry-bg-subtle);font-size:12px;color:var(--ggarry-text-muted)}
+@media(max-width:620px){.work-active>span:last-child{display:none}.work-active strong{max-width:65%}}

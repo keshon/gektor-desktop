@@ -1,5 +1,5 @@
-import {Select,Switch} from '@ggary/react'
-import {Pick,WorkspacePanel,GroupTitle} from './WorkspacePanel'
+import {Select,Switch,Badge} from '@ggary/react'
+import {Pick,WorkspacePanel,GroupTitle,PathLabel} from './WorkspacePanel'
 import React,{useState} from 'react'
 import {Action,Field,Confirm,Facts} from './Panel'
 
@@ -20,7 +20,7 @@ function validate(d,profiles,selected){
     if(!v.trim()||!Number.isFinite(+v)||name!=='Presence penalty'&&+v<0||['Top P','Min P'].includes(name)&&+v>1||name==='Top K'&&!Number.isInteger(+v))return 'Invalid '+name
   }
 }
-export function Launch({vision,providers,live,errorMessage,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
+export function Launch({about,vision,providers,live,errorMessage,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
   const [selected,select]=useState(active)
   const [source,duplicateFrom]=useState(active)
   const [draft,set]=useState(profiles[active])
@@ -29,9 +29,9 @@ export function Launch({vision,providers,live,errorMessage,profiles,active,block
   const error=live?null:validate(draft,profiles,selected)
   const pick=i=>{select(i);set(profiles[i]);ask(false)}
   const change=k=>v=>set({...draft,[k]:v})
-  const [section,go]=useState('Model connection')
+  const [section,go]=useState(about?'About':'Model connection')
   const [leaving,leave]=useState(false)
-  const sectionsList=['Model connection','Response settings','Identity and persona','Agent instructions','Network','Workspace','Profiles']
+  const sectionsList=['Model connection','Response settings','Identity and persona','Agent instructions','Network','Workspace','Profiles','About']
   const description={
     Network:live?'Proxy settings apply to all GEKTOR launches.':'Leave the proxy unset to use the environment.',
     Workspace:'Manage the working folder and read-only references for this session.'
@@ -93,14 +93,19 @@ export function Launch({vision,providers,live,errorMessage,profiles,active,block
     {errorMessage&&<small role="alert">{errorMessage}</small>}{error&&<small role="alert">{error}</small>}
     {blocked&&(dirty||active!==selected)&&<small>Finish the turn and stop background jobs before saving.</small>}
     <div className="op-actions">
-      <small className="work-active">Active <b>{profiles[active].Name}</b> · {profiles[active].Model}</small>
+      <div className="work-active">
+        <Badge tone="ok">Active</Badge>
+        <strong title={profiles[active].Name}>{profiles[active].Name}</strong>
+        <span><PathLabel value={profiles[active].Model}/></span>
+      </div>
       {dirty&&<Action onClick={()=>pick(selected<0?active:selected)}>Discard</Action>}
       {dirty||active!==selected?<Action primary disabled={blocked||!!error} onClick={apply}>{dirty?'Save & restart':'Activate & restart'}</Action>:<Action emphasis="medium" onClick={close}>Done</Action>}
     </div>
   </>
   return <WorkspacePanel title="Launch settings" icon="settings" current={section} sections={sectionsList} select={s=>{ask(false);go(s)}} tools={tools}
     subtitle={description[section]} footer={footer} close={()=>dirty?leave(true):close()}>
-    {section==='Workspace'?<>
+    {section==='About'?<Facts rows={{Application:'GEKTOR Desktop',Connection:live?'Local GEKTOR via stdio RPC':'Browser preview',
+      ...(live?{'Frontend bundle':new URL(import.meta.url).pathname.split('/').pop()}:{})}}/>:section==='Workspace'?<>
       <Facts rows={{Folder:workspace}}/>
       <div><Action emphasis="medium" disabled={dirty||blocked} onClick={onWorkspace}>Manage folders</Action></div>
       {(dirty||blocked)&&<small>Save or discard changes and finish active jobs first.</small>}
