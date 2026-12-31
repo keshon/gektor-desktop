@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readHistory,toolEvent,verdict,prefill,finishStep,contextStats,runStats} from './events.js'
+import {readHistory,toolEvent,verdict,prefill,finishStep,contextStats,runStats,addUsage,emptyUsage} from './events.js'
 
 test('only the final result supplies a verdict, even when call IDs repeat',()=>{
   const past={role:'tool',call:'a',text:'old'}
@@ -101,4 +101,15 @@ test('request diagnostics keep retry cause and distinguish known zero cache',()=
   const s=runStats({},{event:'progress',retry_reason:'busy',retry_delay_ms:120})
   const done=runStats(s,{event:'progress',phase:'request_done',request:1,attempt:2,cache_known:true,cached:0,duration_ms:50})
   assert.deepEqual([done.retry,done.delay,done.attempt,done.cache,done.duration],['busy',120,2,0,50])
+})
+
+test('new turns count only their own usage, independently of session totals',()=>{
+  const first={event:'usage',prompt:100,completion:5,cached:25,estimated:true}
+  const second={event:'usage',prompt:200,completion:5,cached:0}
+  const session=[first,second].reduce(addUsage,emptyUsage)
+  const turn=runStats({},second).usage
+  assert.deepEqual([session.input,session.output,session.cached,session.count,session.estimated],[300,10,25,2,true])
+  assert.deepEqual([turn.input,turn.output,turn.cached,turn.count,turn.estimated],[200,5,0,1,false])
+  assert.equal(turn.last,second)
+  assert.equal(emptyUsage.last,undefined)
 })

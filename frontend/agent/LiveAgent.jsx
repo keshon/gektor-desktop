@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react'
-import {readHistory,toolEvent,runStats,finishStep} from './events'
+import {readHistory,toolEvent,runStats,addUsage,emptyUsage,finishStep} from './events'
 import {LiveThread} from './LiveThread'
 import {LivePanel} from './LivePanel'
 import {LiveDock} from './LiveDock'
@@ -49,7 +49,7 @@ export function LiveAgent({Workflows}) {
   const [gate,ask]=useState(null)
   const [reply,answer]=useState('')
   const [launch,backend]=useState({model:'GEKTOR'})
-  const [usage,meter]=useState([])
+  const [usage,meter]=useState(emptyUsage)
   const [progress,status]=useState('')
   const [fork,branch]=useState(false)
   const [steer,setSteer]=useState(null)
@@ -70,7 +70,7 @@ export function LiveAgent({Workflows}) {
     if(key)drafts.current.set(key,{text:/^\/(new|delete|workspace|history|sessions)(\s|$)/.test(text)?'':text,images,files,queue,editingInput,limit,usage,failed,stats})
     const saved=drafts.current.get(next||folder)
     setAdvance(false);editInput(saved?.editingInput||null);queueDrafts(saved?.queue||[]);attach(saved?.files||[])
-    retry(saved?.failed);attachImages(saved?.images||[]);measure(saved?.stats||{state:'Idle'}); setLimit(saved?.limit||0); select(next); update(messages); draft(saved?.text||''); meter(saved?.usage||[]); branch(false); renew(n=>n+1)
+    retry(saved?.failed);attachImages(saved?.images||[]);measure(saved?.stats||{state:'Idle'}); setLimit(saved?.limit||0); select(next); update(messages); draft(saved?.text||''); meter(saved?.usage||emptyUsage); branch(false); renew(n=>n+1)
   }
   async function setup(options) {
     lock(true); warn('')
@@ -121,7 +121,10 @@ export function LiveAgent({Workflows}) {
           update(old=>[...old,{role:warning?'warning':'system',name,text,time:clock(),event:e.event}])
           break
         }
-        case 'usage': meter(old=>[...old,{...e,cached:e.cached||0}]); break
+        case 'usage':
+          meter(old=>addUsage(old,e))
+          measure(old=>runStats(old,e))
+          break
         case 'reasoning': case 'delta':
           measure(old=>old.first?old:{...old,first:Date.now()})
           status(e.event==='delta'?'Writing':'Thinking')
@@ -229,7 +232,7 @@ export function LiveAgent({Workflows}) {
     activeSession.current=null
     stopping.current=false
     const payload=again||{task,images:freshTask?[]:images,session_id:freshTask?'':id,fork}
-    measure({started:Date.now(),state:'Running',calls:0,steps:0,usageStart:usage.length})
+    measure({started:Date.now(),state:'Running',calls:0,steps:0})
     if(again)update(old=>[...old,{role:'warning',event:'retry',name:'Retrying failed turn',text:again.error,time:clock()}])
     retry(null)
     if(!again){attachImages([]);attach([])}
@@ -309,13 +312,13 @@ export function LiveAgent({Workflows}) {
   const title=current?.title || rows[0]?.text || 'New session'
   const [details,showDetails]=useState(false)
   const retryTurn=()=>send({again:failed})
-  const composer=<LiveDock retryTurn={retryTurn} reading={stats.reading} {...{queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
+  const composer=<LiveDock help={panel?.command==='help'} retryTurn={retryTurn} reading={stats.reading} {...{queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
   return <>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">
       <div className="desktop-nav" inert={busy}><Sidebar onSettings={()=>showPanel({command:'settings'})} workspace={workspace||''} sessions={sessions} title={id}
         choose={choose} manage={manage} createSession={createSession}/></div>
-      {panel && <LivePanel retryTurn={retryTurn} key={panel.command} changed={()=>backend({model:'GEKTOR'})} folders={()=>{showPanel(null);showDetails(true)}} {...{prepare,showPanel,limit,setLimit,sessions,choose,rows,current,panel,settings,setup,busy,launch,usage,stats,progress,error,failed,compact}} close={()=>showPanel(null)}/>}
+      {panel && panel.command!=='help' && <LivePanel retryTurn={retryTurn} key={panel.command} changed={()=>backend({model:'GEKTOR'})} folders={()=>{showPanel(null);showDetails(true)}} {...{prepare,showPanel,limit,setLimit,sessions,choose,rows,current,panel,settings,setup,busy,launch,usage,stats,progress,error,failed,compact}} close={()=>showPanel(null)}/>}
       {editing && <EditSession row={editing} close={()=>edit(null)} save={title=>changeSession(editing,{title})}
         remove={()=>changeSession(editing,{confirm:true})}/>}
       <LiveThread view={view} key={revision} {...{rows,title,workspace,composer,gate,control,busy,fork,branch,workflow}}

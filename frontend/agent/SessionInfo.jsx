@@ -1,3 +1,4 @@
+import {addUsage,emptyUsage} from './events'
 import {FileReview} from './Operator'
 import {Input} from '@ggary/react'
 import React from 'react'
@@ -5,11 +6,11 @@ import { Icon, Popover } from '@ggary/react'
 
 // Browser preview only.
 const previewLaunch = { model:'GPT-5.4', context_limit:64000 }
-const previewUsage = [
+export const previewUsage = [
   {step:0, prompt:41700, completion:120, cached:38400, estimated:false},
   {step:1, prompt:46310, completion:384, cached:41100, estimated:false},
   {step:2, prompt:55480, completion:620, cached:45820, estimated:false},
-]
+].reduce(addUsage,emptyUsage)
 const number = n => n.toLocaleString('en-US')
 function Ring({ratio,share}) {
   return <svg className="ring" style={{color:ratio>=.95?"var(--ggarry-text-danger)":ratio>=.85?"var(--ggarry-text-warning)":undefined}} width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
@@ -22,13 +23,12 @@ function Ring({ratio,share}) {
 export function SessionInfo({workspace,change,refs,grant,active,open,onOpenChange,returnFocus,live,previewProfile,compacted}) {
   const launch=live?.launch ?? (previewProfile?{model:previewProfile.Model,context_limit:Number(previewProfile.Context)||64000}:previewLaunch)
   const usage=live?.usage ?? previewUsage
-  const last = compacted?{prompt:18400}:usage.at(-1) || {}
+  const last = compacted?{prompt:18400}:usage.last || {}
   const ratio = last.prompt / launch.context_limit || 0
   const share = Math.min(1,ratio)
   const percent = Math.round(ratio * 100)
-  const total = field => usage.reduce((sum,event)=>sum+event[field],0)
-  const input = total('prompt'), output = total('completion'), cached = total('cached')
-  const approx = usage.some(event=>event.estimated) ? '≈' : ''
+  const {input,output,cached}=usage
+  const approx=usage.estimated?'\u2248':''
 
   const [path,setPath]=React.useState('')
   const [error,setError]=React.useState('')
@@ -50,7 +50,7 @@ export function SessionInfo({workspace,change,refs,grant,active,open,onOpenChang
     <button {...props} className="session-trigger" aria-label={'Session details, '+launch.model+', '+name+', '+percent+'% context used'}>
       <strong>{launch.model}</strong>
       <span className="location"><Icon name="folder"/>{name}</span>
-      {usage.length>0 && !!launch.context_limit && <span className="reading"><Ring ratio={ratio} share={share}/>{last.estimated && '≈'}{percent}%</span>}
+      {usage.count>0 && !!launch.context_limit && <span className="reading"><Ring ratio={ratio} share={share}/>{last.estimated && '≈'}{percent}%</span>}
       <Icon name="chevron-up"/>
     </button>
   }>
@@ -74,7 +74,7 @@ export function SessionInfo({workspace,change,refs,grant,active,open,onOpenChang
           {error && <small role="alert">{error}</small>}
         </details></>}
       </div>
-      {usage.length && launch.context_limit ? <><div className="usage-heading"><strong>Context window</strong><b>{last.estimated && '≈'}{percent}%</b></div>
+      {usage.count && launch.context_limit ? <><div className="usage-heading"><strong>Context window</strong><b>{last.estimated && '≈'}{percent}%</b></div>
       <div className="segments" aria-hidden="true">{Array.from({length:40},(_,i)=>
         <i key={i} style={{'--fill':Math.min(1,Math.max(0,40*share-i))*100+'%'}}/>
       )}</div>
@@ -88,7 +88,7 @@ export function SessionInfo({workspace,change,refs,grant,active,open,onOpenChang
         <dt>Cached input</dt><dd>{number(cached)}</dd>
         <dt>Output</dt><dd>{number(output)}</dd>
       </dl>
-      <small>{usage.length} {usage.length===1?'request':'requests'} · {approx ? 'Estimated usage' : 'Reported tokens'}{!live && ' · Mock data'}</small></>:<small>Usage will appear after the first request.</small>}
+      <small>{usage.count} {usage.count===1?'request':'requests'} · {approx ? 'Estimated usage' : 'Reported tokens'}{!live && ' · Mock data'}</small></>:<small>Usage will appear after the first request.</small>}
     </div>
   </Popover>
 }

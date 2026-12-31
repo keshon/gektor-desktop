@@ -70,8 +70,19 @@ export function finishStep(rows,e,time){
   return next
 }
 
+export const emptyUsage=Object.freeze({input:0,output:0,cached:0,count:0,estimated:false})
+
+export function addUsage(total,event){
+  return {
+    input:total.input+event.prompt,output:total.output+event.completion,
+    cached:total.cached+(event.cached??0),count:total.count+1,
+    estimated:total.estimated||!!event.estimated,last:event
+  }
+}
+
 export function runStats(s,e){
   switch(e.event){
+    case 'usage':return {...s,usage:addUsage(s.usage??emptyUsage,e)}
     case 'step':
       return {...s,steps:s.steps+1,calls:s.calls+(e.tool_calls?.length||0)}
     case 'outcome':

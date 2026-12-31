@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react'
 import {Panel,Action,Confirm,Field,Facts} from './Panel'
 import {Memory} from './Memory'
 import {Diagnostics,Elapsed,Limits,Spend} from './Diagnostics'
-import {CommandList,SessionSearch} from './CommandPanel'
+import {SessionSearch} from './CommandPanel'
 import {Jobs,Servers} from './Connections'
 import {LiveLaunch} from './LiveLaunch'
 import {Rules,Catalog} from './Operator'
@@ -125,8 +125,8 @@ export function LivePanel(props){
   },[k,settings,version])
   const alerts=(problem||error)&&<div role="alert">{problem||error}</div>
   if(diagnostics){
-    const turn=usage.slice(stats.usageStart??usage.length)
-    const last=turn.at(-1)
+    const turn=stats.usage
+    const last=turn?.last
     const {report,reading,prefix}=stats
     const prompt=report?.backend_prompt_tokens??reading?.prompt??(!report?last?.prompt:undefined)
     const cached=stats.cache??report?.cached_tokens??reading?.cached??(!report?last?.cached:undefined)
@@ -134,7 +134,7 @@ export function LivePanel(props){
       run:{Steps:stats.steps,Calls:stats.calls,'Tools executed':stats.executed,Files:stats.files,
         'First token (ms)':stats.first&&stats.first-stats.started,
         'Duration (ms)':stats.ended?stats.ended-stats.started:stats.started&&<Elapsed started={stats.started}/>,
-        [turn.some(u=>u.estimated)?'Estimated tokens':'Tokens']:turn.length?turn.reduce((n,u)=>n+u.prompt+u.completion,0):undefined},
+        [turn?.estimated?'Estimated tokens':'Tokens']:turn?turn.input+turn.output:undefined},
       model:{Model:launch.context_limit?launch.model:data?.model,Backend:data?.backend,Profile:data?.profile||'Default',
         Transport:stats.transport,Streaming:data?.stream?.toString(),Vision:data?.vision_known?data.vision?.toString():undefined,
         Window:launch.context_limit||data?.context_limit,'Response limit':data?.max_tokens},
@@ -143,7 +143,6 @@ export function LivePanel(props){
       status:{Session:current?.id,Profile:data?.profile||'Default','Step limit':data?.max_steps===0?'Unlimited':data?.max_steps,Workspace:settings.workspace,Mode:settings.plan?'Plan':'Act',State:progress||stats.state},
       about:{Application:'GEKTOR Desktop',Transport:'stdio RPC','Frontend bundle':new URL(import.meta.url).pathname.split('/').pop()}
     }
-    const totals=usage.reduce((s,u)=>({input:s.input+u.prompt,output:s.output+u.completion,cached:s.cached+u.cached}),{input:0,output:0,cached:0})
     return <Diagnostics kind={k} facts={facts} events={k==='activity'?rows.map(r=>(r.time||'')+' \u00b7 '+(r.name||r.role)):[]} stage={progress} onSelect={command=>showPanel({command})} close={close} subtitle={progress||stats.state}>
       {alerts}
       {k==='run'&&<Facts rows={{Result:stats.outcome||stats.state,Verification:stats.verification||undefined}}/>}
@@ -166,11 +165,11 @@ export function LivePanel(props){
         </div>}
         {rows.map((r,i)=>['compact','nudge','context'].includes(r.event)&&<details key={i}><summary>{r.name}</summary>{r.text}</details>)}
       </>}
-      {k==='usage'&&data&&<Limits usage={totals} budget={limit} steps={data.max_steps} blocked={busy} apply={v=>v.steps!=null?setup(v):setLimit(v.budget)}/>}
+      {k==='usage'&&data&&<Limits usage={usage} budget={limit} steps={data.max_steps} blocked={busy} apply={v=>v.steps!=null?setup(v):setLimit(v.budget)}/>}
       {k==='spend'&&<ApiSpend busy={busy}/>}
     </Diagnostics>
   }
-  const titles={compact:'Compact session',permissions:'Permission rules',tools:'Tool inventory',mcp:'MCP servers',help:'Commands',history:'History',sessions:'Sessions',memory:'Memory',processes:'Background processes',quit:'Quit GEKTOR Desktop'}
+  const titles={compact:'Compact session',permissions:'Permission rules',tools:'Tool inventory',mcp:'MCP servers',history:'History',sessions:'Sessions',memory:'Memory',processes:'Background processes',quit:'Quit GEKTOR Desktop'}
   if(k==='profile'||k==='settings')return <LiveLaunch {...props}/>
 
   return <Panel close={close} title={titles[k]}>
@@ -178,7 +177,7 @@ export function LivePanel(props){
     {k==='compact'&&<Confirm message="Compact context and retain the original messages in the archive?" action="Compact" cancel={close} accept={props.compact}/>}
     {k==='permissions'&&data&&<Rules key={String(settings.review)} rules={data} {...{settings,setup,busy}}/>}
     {k==='tools'&&data&&<><Programs busy={busy}/><Catalog rows={data} initial={arg}/></>}
-    {k==='mcp'&&(busy?<small>Finish the active turn before managing servers.</small>:<LiveServers arg={arg}/>)}{k==='help'&&<CommandList entries={panel.entries} run={cmd=>{close();panel.execute(cmd)}} reason={panel.reason}/>}
+    {k==='mcp'&&(busy?<small>Finish the active turn before managing servers.</small>:<LiveServers arg={arg}/>)}
     {['sessions','history'].includes(k)&&<SessionSearch rows={sessions} initial={arg} choose={id=>{close();choose(id)}} search={query=>request('search',{query})}/>}
     {k==='memory'&&<FactsEditor {...{arg,busy,settings}} prepare={v=>{close();props.prepare(v)}}/>}
     {k==='quit'&&<Confirm message="Close Desktop and stop active work and managed processes?" action="Quit" cancel={close} accept={()=>request('quit').catch(e=>warn(String(e)))}/>}

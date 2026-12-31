@@ -1,12 +1,14 @@
 import catalog from './commands.json'
 import {memoryText} from './memoryText'
+import {CommandList} from './CommandPanel'
+import {Panel} from './Panel'
 import {Activity} from './Activity'
 import React,{useEffect,useRef,useState} from 'react'
 import {Attachment,Button,Composer,ComposerSuggestions,ComposerToolbar,Icon,SegmentedControl} from '@ggary/react'
 import {InputQueue} from './InputQueue'
 import {SessionInfo} from './SessionInfo'
 
-export function LiveDock({retryTurn,reading,queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
+export function LiveDock({help,retryTurn,reading,queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
   const {workspace='',plan,locked}=settings
   const root=useRef(null)
   const asking=gate?.kind==='ask_user'
@@ -30,7 +32,7 @@ export function LiveDock({retryTurn,reading,queue,queueDrafts,pending,editingInp
     ['/pin',current?.pinned?'Unpin session':'Pin session'],['/fork','Branch on the next message']
   ]
   const commands=new Map([
-    ['/help',()=>showPanel({command:'help',entries,reason:name=>name==='/retry'&&(!failed||busy)?'No failed turn':commands.has(name)?'':'Unavailable now',execute:cmd=>submit(cmd)})],
+    ['/help',()=>showPanel({command:'help'})],
     ['/theme',arg=>{
       if(arg && !['light','dark'].includes(arg))return report(new Error('Use /theme light or /theme dark'))
       const root=document.documentElement
@@ -154,9 +156,17 @@ export function LiveDock({retryTurn,reading,queue,queueDrafts,pending,editingInp
   }
   const [startedAt,start]=useState()
   useEffect(()=>start(run?Date.now():undefined),[run])
-  const spent=usage.reduce((total,row)=>total+row.prompt+row.completion,0)
+  const spent=usage.input+usage.output
+  function reason(name){
+    if(name==='/retry'&&(!failed||busy))return 'No failed turn'
+    return commands.has(name)?'':'Unavailable now'
+  }
   const attachments=files.filter(token=>!gate && text.includes(token))
-  return <div className="draft" ref={root} onKeyDown={queueTab} onPasteCapture={e=>{
+  return <>
+  {help&&<Panel title="Commands" close={()=>showPanel(null)}>
+    <CommandList entries={entries} reason={reason} run={cmd=>{showPanel(null);submit(cmd)}}/>
+  </Panel>}
+  <div className="draft" ref={root} onKeyDown={queueTab} onPasteCapture={e=>{
     const file=e.clipboardData.files[0]
     if(file?.type==='image/png'){e.preventDefault();paste(file)}
   }}>
@@ -185,4 +195,5 @@ export function LiveDock({retryTurn,reading,queue,queueDrafts,pending,editingInp
       </div>
     </ComposerToolbar>
   </div>
+  </>
 }

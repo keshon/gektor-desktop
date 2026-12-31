@@ -1,3 +1,4 @@
+import {previewUsage as usage} from './SessionInfo'
 import {DisclosureLabel} from './DisclosureLabel'
 import React,{useState} from 'react'
 import {Panel,Action,Field,Confirm} from './Panel'
@@ -10,7 +11,6 @@ import commands from './commands.json'
 export const PreviewContext=React.createContext(null)
 const titles={help:'Commands',history:'Saved sessions',settings:'Launch settings',permissions:'Permissions',tools:'Tool preferences',processes:'Managed processes',mcp:'MCP servers',usage:'Usage & limits',spend:'API spend',memory:'Memory',compact:'Compact session',quit:'Close Desktop',retry:'Retry failed turn',activity:'Run activity',model:'Model',context:'Context window',about:'About GEKTOR',run:'Run statistics',status:'Agent status',paste:'Clipboard image'}
 export const syntax={mcp:'[action] [id]',new:'[task]',mode:'plan | act','max-steps':'N',steering:'on | off',rename:'[title]',budget:'tokens | off',memory:'[search | save | undo]',history:'[query]',theme:'light | dark',detach:'N',reference:'[dir]'}
-export const usage={input:143490,cached:125320,output:1124}
 
 export function CommandList({run,reason,entries=commands}){
   const [query,filter]=useState('')

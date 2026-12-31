@@ -1,6 +1,7 @@
 import {memoryText as unquote} from './memoryText'
 import React,{useState} from 'react'
-import {CommandPanel,PreviewContext,syntax,usage} from './CommandPanel'
+import {previewUsage as usage} from './SessionInfo'
+import {CommandPanel,PreviewContext,syntax} from './CommandPanel'
 import {Activity} from './Activity'
 import {Attachment} from '@ggary/react'
 import commands from './commands.json'
