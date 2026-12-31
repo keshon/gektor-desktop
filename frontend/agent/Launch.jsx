@@ -1,4 +1,4 @@
-import {Select,Switch,Badge} from '@ggary/react'
+import {Select,Switch,Badge,Icon,Tooltip} from '@ggary/react'
 import {Pick,WorkspacePanel,GroupTitle,PathLabel} from './WorkspacePanel'
 import React,{useState} from 'react'
 import {Action,Field,Confirm,Facts} from './Panel'
@@ -20,7 +20,7 @@ function validate(d,profiles,selected){
     if(!v.trim()||!Number.isFinite(+v)||name!=='Presence penalty'&&+v<0||['Top P','Min P'].includes(name)&&+v>1||name==='Top K'&&!Number.isInteger(+v))return 'Invalid '+name
   }
 }
-export function Launch({initialSection='Model connection',readOnly,vision,providers,live,errorMessage,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
+export function Launch({initialSection='Model connection',readOnly,browseModel,vision,providers,live,errorMessage,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
   const [selected,select]=useState(active)
   const [source,duplicateFrom]=useState(active)
   const [draft,set]=useState(profiles[active])
@@ -72,6 +72,15 @@ export function Launch({initialSection='Model connection',readOnly,vision,provid
     if(['System prompt','Persona','Post-history directive'].includes(k))return <label className="wide op-field" key={k}>{k}
       <textarea disabled={disabled} placeholder={hints[k]} value={draft[k]??''} onChange={e=>change(k)(e.target.value)}/></label>
     const props={disabled,label:k==='Authentication'?'Method':k,value:draft[k]??'',set:change(k)}
+    if(k==='Model'&&browseModel)return <div key={k} className="work-model">
+      <Field {...props}/>
+      <Tooltip content="Browse model files" trigger={button=>
+        <Action {...button} iconOnly emphasis="low" aria-label="Browse model files" disabled={disabled}
+          onClick={async()=>{
+            const path=await browseModel(props.value)
+            if(path)props.set(path)
+          }}><Icon name="folder-open"/></Action>}/>
+    </div>
     const inherit=sampling.includes(k)
     return <div key={k} className={['Backend URL','Prompt preset','Your name','Proxy type'].includes(k)?'wide':''}>
       {choices[k]?<Pick {...props} options={live&&k==='Provider'?providers.map(p=>p.kind):choices[k]}/>:<Field {...props} placeholder={inherit?'Inherit':undefined}/>}

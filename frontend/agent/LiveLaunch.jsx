@@ -42,6 +42,11 @@ export function LiveLaunch({panel,settings,busy,close,folders,changed}){
   const [capability,vision]=useState('Unknown')
   const [data,set]=useState(null),[error,warn]=useState(''),[pending,lock]=useState(false)
   const profiles=data?.rows.map(r=>fields(r,data.network,data.providers))
+  async function browseModel(current){
+    try{
+      return await request('pickModel',{current})
+    }catch(e){warn(e.message||String(e))}
+  }
   async function change(action,index,v,source){
     const row=data?.rows[index]
     const path=row?.Path||''
@@ -66,7 +71,7 @@ export function LiveLaunch({panel,settings,busy,close,folders,changed}){
     if(settings.workspace)request('agent.status').then(s=>vision(s.vision?'Supported':s.vision_known?'Unsupported':'Unknown')).catch(()=>vision('Unknown'))
   },[])
   if(!data)return <Panel title="Launch settings" close={close}>{error||'Loading...'}</Panel>
-  return <Launch live initialSection={{about:'About',profile:'Profiles'}[panel.command]} readOnly={data.rows.map(r=>!r.Editable)} vision={capability} providers={data.providers} key={data.revision} profiles={profiles} active={data.active}
+  return <Launch live browseModel={browseModel} initialSection={{about:'About',profile:'Profiles'}[panel.command]} readOnly={data.rows.map(r=>!r.Editable)} vision={capability} providers={data.providers} key={data.revision} profiles={profiles} active={data.active}
     errorMessage={error} blocked={busy||pending} onSave={(i,v,source)=>change('save',i,v,source)} onRemove={i=>change('delete',i)}
     onActivate={i=>change('activate',i)} workspace={settings.workspace} onWorkspace={folders} close={close}/>
 }

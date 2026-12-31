@@ -101,6 +101,18 @@ func New(binary string, args []string) (*Agent, error) {
 	return a, nil
 }
 
+// PickModel selects a model path without opening the file or granting workspace access.
+func (a *Agent) PickModel(current string) (string, error) {
+	dialog := application.Get().Dialog.OpenFile()
+	dialog.SetTitle("Choose model file")
+	dialog.AddFilter("GGUF models", "*.gguf")
+	dialog.AddFilter("All files", "*.*")
+	if filepath.IsAbs(current) {
+		dialog.SetDirectory(filepath.Dir(current))
+	}
+	return dialog.PromptForSingleSelection()
+}
+
 // PickFile returns a workspace reference without loading file contents.
 func (a *Agent) PickFile() (string, error) {
 	a.mu.Lock()

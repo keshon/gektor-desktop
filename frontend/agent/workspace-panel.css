@@ -23,6 +23,7 @@
 .work-footer .op-actions>small{flex:1}
 .work-footer [role=alert]{color:var(--ggarry-text-danger)}
 .work-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ggarry-space-3) var(--ggarry-space-4);align-items:end}
+.work-model{display:flex;align-items:end;gap:var(--ggarry-space-1)}
 .work-fields>*{min-width:0}
 .work-fields .wide{grid-column:1/-1}
 .work-layout .op-field,.work-layout [data-scope=select][data-part=label]{font-size:var(--ggarry-font-size-sm);font-weight:var(--ggarry-font-weight-semibold)}
