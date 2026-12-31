@@ -95,7 +95,7 @@ function StreamingDemo({workspace,setWorkspace,editCurrent}){
   },[thinking,done,paused])
   return <main data-gg-scroll=""><article><Stack gap="loose">
     <UserTurn who="You">Which region should we investigate first?</UserTurn>
-    <Turn who="GEKTOR" streaming={!done&&!paused}>
+    <Turn who="GEKTOR">
       <Thinking streaming={thinking&&!paused} duration={thinking?undefined:3.2}>Compare median and p95 request times across three regions.</Thinking>
       {!thinking&&<p className="stream-answer">{answer.slice(0,length).match(/\S+\s*/g)?.map((word,i)=><span key={i}>{word}</span>)}</p>}
     </Turn>

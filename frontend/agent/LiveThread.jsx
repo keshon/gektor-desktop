@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import Markdown from 'markdown-to-jsx'
 import {verdict} from './events'
+import {Panel} from './Panel'
 import {Review} from './Review'
 import {Badge,Button,Icon,Stack,StepGroup,Thinking,Thread,Turn,revealThreadTarget,trackHorizontalScroll} from '@ggary/react'
 import {Status,Timeline,Manage} from '../Navigation'
@@ -38,7 +39,7 @@ function conversation(rows,running,view) {
     const label=row.name || (user?'You':row.role==='reasoning'?'Thinking':'GEKTOR')
     const detail=part.call?.path || row.text || ''
     const issue=part.call?.error||row.role==='warning'
-    events.push({id,label,time:row.time,detail:detail.slice(0,100),search:row.text,
+    events.push({id,label,tool:!!part.call,time:row.time,detail:detail.slice(0,100),search:row.text,
       group:issue?'Errors':row.child||row.name?.includes('agent')?'Agents':'Messages',
       kind:issue?'error':'message',preview:detail.slice(0,120)})
   }
@@ -88,8 +89,9 @@ function Response({view,parts,older,density,selected,inspect}) {
   })}</Stack>
 }
 
-export function LiveThread({view,rows,title,workspace,browse,composer,gate,control,busy,current,manage,fork,branch,workflow}) {
+export function LiveThread({view,rows,title,workspace,browse,composer,children,gate,control,busy,current,manage,fork,branch,workflow}) {
   const [density,setDensity]=useState('Standard')
+  const [picture,zoom]=useState(null)
   const [panel,show]=useState(null)
   const [width,resize]=useState(window.innerWidth)
   const narrow=width<=1220
@@ -146,11 +148,11 @@ export function LiveThread({view,rows,title,workspace,browse,composer,gate,contr
       }}/>
       <Status pending={gate && gate.kind!=='ask_user'} onClick={()=>jump({id:'review'})}/>
       <div className="header-actions" data-gg-compact="">
-        <Timeline {...{events,jump,density,setDensity}} compact={width<940}/>
-        <Button size="sm" emphasis="minimal" iconOnly={width<940} ref={toggle} aria-label="Tool inspector" aria-controls="details" aria-expanded={!!panel}
+        {events.length>0&&<Timeline {...{events,jump,density,setDensity}} compact/>}
+        {(calls.length>0||rows.some(r=>r.event==='finding'))&&<Button size="sm" emphasis="minimal" iconOnly ref={toggle} aria-label="Tool inspector" aria-controls="details" aria-expanded={!!panel}
           title={panel?'Hide tool inspector':'Show tool inspector'} onClick={()=>{origin.current=toggle.current;show(panel?null:'list')}}>
-          <Icon name="sidebar"/>{width>=940 && 'Inspector'}
-        </Button>
+          <Icon name="sidebar"/>
+        </Button>}
       </div>
     </header>
     <main data-gg-scroll="" onKeyDown={e=>{if(e.key==='Escape'&&panel)close()}}>
@@ -160,14 +162,16 @@ export function LiveThread({view,rows,title,workspace,browse,composer,gate,contr
           <h2>{workspace?'What shall we work on?':'Choose a workspace'}</h2>
           {workspace?<small>{workspace}</small>:<Button disabled={busy} onClick={browse}>Open folder</Button>}
         </div>:<Stack gap="loose">
-          {turns.map((t,i)=>t.user?<div key={t.id} id={t.id}><UserTurn who="You" time={t.time}>{t.parts[0].text}</UserTurn></div>:
-            <div className={i<turns.length-1?'past':undefined} key={t.id}><Turn who="GEKTOR" time={t.time} streaming={t.parts.at(-1).streaming}>
+          {turns.map((t,i)=>t.user?<div key={t.id} id={t.id}><UserTurn who="You" time={t.time} attachment={t.parts[0].images?.map((src,i)=>
+              <button type="button" className="turn-image" key={i} onClick={()=>zoom(src)}><img alt={'Open image '+(i+1)} src={src}/></button>) }>{t.parts[0].text}</UserTurn></div>:
+            <div className={i<turns.length-1?'past':undefined} key={t.id} aria-busy={!!t.parts.at(-1).streaming}><Turn who="GEKTOR" time={t.time}>
               <Response view={view} parts={t.parts} older={i<turns.length-1} {...{density,selected,inspect}}/>
             </Turn></div>)}
           {gate && <div id="review"><Review gate={gate} control={control}/></div>}
-        </Stack>}</article>
+        </Stack>}{children}</article>
       </Thread>
     </main>
+    {picture&&<Panel title="Image" close={()=>zoom(null)}><img className="full-image" src={picture} alt="Attached image"/></Panel>}
     {narrow?<dialog id="details" ref={drawer} aria-label="Tool inspector" data-gg-scroll="" onCancel={close}>{inspector}</dialog>:
       <aside id="details" aria-label="Tool inspector" data-gg-scroll="" hidden={!panel}>{inspector}</aside>}
   </>

@@ -23,6 +23,7 @@ saved.splice(2,0,{id:streaming,title:'Streaming demo',folder:0,day:'Today'})
 export function Sidebar({workspace,title,choose,decision,mobile,hide,sessions,createSession,manage,allowFork,onSettings}) {
   const [query,filter]=useState('')
   const [search,showSearch]=useState(false)
+  const [more,expand]=useState({})
   const [collapsed,fold]=useState({})
   const folders=window.gektor?[...new Set(sessions.map(s=>s.workspace))].sort((a,b)=>Number(b===workspace)-Number(a===workspace)):[workspace,'D:/Projects/probe-specs','D:/Projects/dashboard']
   function create(){
@@ -41,19 +42,21 @@ export function Sidebar({workspace,title,choose,decision,mobile,hide,sessions,cr
       {folders.map((path,i)=>{
         const rows=sessions.filter(row=>(window.gektor?row.workspace===path:row.folder===i) && row.title.toLowerCase().includes(query.toLowerCase()))
         if(!rows.length)return null
-        rows.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned))
+        // The library is already ordered by last conversation update.
+        const visible=query||more[path]?rows:rows.filter((row,i)=>i<5||row.pinned||row.id===title)
+        const trimmed=visible.length<rows.length
         const expanded=query?true:!(collapsed[path]??(i!==0))
         const name=path.split(/[\\/]/).filter(Boolean).at(-1)
-        return <NavSection label={name} title={path} key={i} count={rows.length} expanded={expanded}
+        return <NavSection label={name} title={path} key={path} count={rows.length} expanded={expanded}
           onExpandedChange={next=>{filter('');fold({...collapsed,[path]:!next})}}
           icon={<Icon name={expanded?'folder-open':'folder'}/>}
           indicator={!expanded && rows.some(r=>r.id===current) && decision==='pending' && <span className="signal" title={pendingLabel}/>}>
-          {rows.map((row,j)=><React.Fragment key={row.id}>
-            {(j===0 || !!rows[j-1].pinned!==!!row.pinned || (!row.pinned && rows[j-1].day!==row.day)) && <small className="day">{row.pinned?'Pinned':row.day}</small>}
+          {visible.map(row=><React.Fragment key={row.id}>
             <NavRow label={row.title} current={row.id===title} onSelect={()=>choose(row.id)}
-              indicator={row.id===current && decision==='pending' && <span className="signal" role="img" aria-label={pendingLabel} title={pendingLabel}/>}
+              indicator={row.pinned?<Icon name="pin"/>:row.id===current && decision==='pending' && <span className="signal" role="img" aria-label={pendingLabel} title={pendingLabel}/>}
               actions={manage && <Manage row={row} manage={manage} allowFork={allowFork}/>}/>
           </React.Fragment>)}
+          {!query&&(trimmed||more[path])&&<Button size="sm" emphasis="minimal" className="more-sessions" aria-expanded={!!more[path]} onClick={()=>expand({...more,[path]:!more[path]})}>{trimmed?'Show more':'Show less'}</Button>}
         </NavSection>
       })}
       {!sessions.some(s=>s.title.toLowerCase().includes(query.toLowerCase())) && <small>{query?'No matches':'No saved sessions'}</small>}
@@ -101,24 +104,27 @@ export function Timeline({decision,jump,calls,compact,density,setDensity,sent,ev
   const [filter,setFilter]=useState('All')
   const [query,setQuery]=useState('')
   const needle=query.trim().toLowerCase()
-  const entries=(events ?? anchors(decision,calls,needle,sent)).filter(e=>(filter==='All'||e.group===filter) &&
+  const source=events??anchors(decision,calls,needle,sent)
+  const tabs=['All','Agents','Errors','Reviews'].filter(t=>t==='All'||source.some(e=>e.group===t))
+  const active=tabs.includes(filter)?filter:'All'
+  const entries=source.filter(e=>(active==='All'||e.group===active) &&
     [e.label,e.detail,e.search].join(' ').toLowerCase().includes(needle))
-  return <Popover compact open={open} returnFocus={destination.current?()=>destination.current:undefined} onOpenChange={next=>{destination.current=null;setOpen(next)}} placement="bottom-end" title="Timeline" closeButton
-    trigger={props=><Button {...props} emphasis="minimal" size="sm" iconOnly={compact} aria-label="Timeline" title="Timeline"><Icon name="clock"/>{!compact && 'Timeline'}</Button>}>
+  return <Popover compact open={open} returnFocus={destination.current?()=>destination.current:undefined} onOpenChange={next=>{destination.current=null;setOpen(next)}} placement="bottom-end" title="Search conversation" closeButton
+    trigger={props=><Button {...props} emphasis="minimal" size="sm" iconOnly={compact} aria-label="Search conversation" title="Search conversation"><Icon name="search"/>{!compact && 'Search'}</Button>}>
     <div className="event-map" data-gg-scroll="">
       <Input size="sm" className="filter" value={query} onValueChange={setQuery} placeholder="Search messages and tools…" aria-label="Search thread"/>
-      <div className="event-tabs">{['All','Agents','Errors','Reviews'].map(tab=>
-        <button key={tab} aria-pressed={tab===filter} onClick={()=>setFilter(tab)}>{tab}</button>
-      )}</div>
+      {tabs.length>1&&<div className="event-tabs">{tabs.map(tab=>
+        <button key={tab} aria-pressed={tab===active} onClick={()=>setFilter(tab)}>{tab}</button>
+      )}</div>}
       <div data-gg-panel-list="" className="events" key={filter+query} data-gg-scroll="" data-gg-edge="">
         {entries.map(item=><button key={item.id+item.group+item.label} onClick={()=>{destination.current=jump(item);setOpen(false)}}>
           <small>{item.time}</small><span><Match text={item.label} query={needle}/>{item.detail && <small><Match text={item.detail} query={needle}/></small>}</span>
         </button>)}
         {!entries.length && <small>No events found</small>}
       </div>
-      <div className="thread-detail"><strong>Thread detail</strong>
+      {(!events||events.some(e=>e.tool))&&<div className="thread-detail"><strong>Thread detail</strong>
         <SegmentedControl fullWidth label="Thread detail" value={density} onValueChange={setDensity} items={['Summary','Standard','Detailed'].map(label=>({label,value:label}))}/>
-      </div>
+      </div>}
 
     </div>
   </Popover>

@@ -5,19 +5,41 @@ import {Panel} from './Panel'
 import {Activity} from './Activity'
 import React,{useEffect,useRef} from 'react'
 import {Attachment,Button,Composer,ComposerSuggestions,ComposerToolbar,Icon,SegmentedControl} from '@ggary/react'
-import {InputQueue} from './InputQueue'
 import {SessionInfo} from './SessionInfo'
 
-export function LiveDock({startedAt,help,retryTurn,reading,queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
+async function imageData(file){
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Choose a PNG, JPEG or WebP image.')
+  if(file.size>20*1024*1024)throw Error('Choose a smaller image (20 MB maximum).')
+  if(file.type==='image/png'){
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader()
+      reader.onload=()=>resolve(reader.result)
+      reader.onerror=()=>reject(reader.error)
+      reader.readAsDataURL(file)
+    })
+  }
+  const bitmap=await createImageBitmap(file)
+  try{
+    const canvas=document.createElement('canvas')
+    canvas.width=bitmap.width
+    canvas.height=bitmap.height
+    canvas.getContext('2d').drawImage(bitmap,0,0)
+    const data=canvas.toDataURL('image/png')
+    if(!data.startsWith('data:image/png;base64,'))throw Error('Could not encode image.')
+    return data
+  }finally{bitmap.close()}
+}
+
+export function LiveDock({startedAt,help,retryTurn,reading,queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
   const {workspace='',plan,locked}=settings
-  const root=useRef(null)
+  const root=useRef(null),picker=useRef(null),loading=useRef(false)
   const asking=gate?.kind==='ask_user'
   const reviewing=gate && !asking
   const value=asking?reply:text
   const update=asking?answer:draft
-  const focus=()=>root.current.querySelector('textarea:not([data-queued])')?.focus()
+  const focus=()=>root.current?.querySelector('textarea')?.focus()
   useEffect(()=>{
-    const field=root.current.querySelector('textarea:not([data-queued])')
+    const field=root.current.querySelector('textarea')
     if(!field) return
     function quote(event){
       update(old=>[old,event.detail.split('\n').map(line=>'> '+line).join('\n')+'\n\n'].filter(Boolean).join('\n'))
@@ -52,7 +74,11 @@ export function LiveDock({startedAt,help,retryTurn,reading,queue,queueDrafts,pen
       setLimit(Number(arg)||0)
     }],
     ...['details','sys','labels'].map(k=>['/'+k,()=>setView(v=>({...v,[k]:k==='details'?(v.details+1)%3:!v[k]}))]),
-    ['/inspector',()=>document.querySelector('.live button[aria-label="Tool inspector"]').click()],
+    ['/inspector',()=>{
+      const toggle=document.querySelector('.live button[aria-label="Tool inspector"]')
+      if(toggle)toggle.click()
+      else report(Error('No tool calls or findings to inspect yet.'))
+    }],
     ['/latest',()=>{const thread=document.querySelector('.live [data-gg-thread]');thread.scrollTop=thread.scrollHeight}],
     ['/steering',arg=>toggleSteer(arg==='on')],
     ...(!busy?[
@@ -76,23 +102,34 @@ export function LiveDock({startedAt,help,retryTurn,reading,queue,queueDrafts,pen
     ]:[]),
     ...(run?[['/stop',()=>control('cancel')]]:[])
   ])
-  async function paste(file){
+  async function paste(files){
+    if(loading.current)return
+    loading.current=true
     try{
-      if(busy||!workspace)throw Error('Choose a workspace and finish the turn before attaching images')
-      if(!file){
+      if(busy||!workspace)throw Error('Choose a workspace and finish the turn before attaching images.')
+      if(!files){
         const items=await navigator.clipboard.read()
         const item=items.find(i=>i.types.includes('image/png'))
-        if(!item)throw Error('Clipboard has no PNG image')
-        file=await item.getType('image/png')
+        if(!item)throw Error('Clipboard has no PNG image.')
+        files=[await item.getType('image/png')]
       }
-      if(!(await window.gektor.request('agent.status')).vision)throw Error('Vision is unavailable for this model')
-      if(images.length>=8||images.reduce((n,v)=>n+v.length,0)+file.size*4/3>15*1024*1024)throw Error('Attachment limit reached for this RPC turn')
-      const reader=new FileReader()
-      reader.onload=()=>attachImages(old=>[...old,reader.result])
-      reader.readAsDataURL(file)
-    }catch(e){report(e)}
+      if(images.length+files.length>8)throw Error('Attach up to eight images per message.')
+      const status=await window.gektor.request('agent.status')
+      if(!status.vision)throw Error(status.vision_known?'This model does not support images. Choose a vision model.':'Could not confirm vision support. Check the model connection.')
+      let size=images.reduce((n,v)=>n+v.length,0)
+      const added=[]
+      for(const file of files){
+        const data=await imageData(file)
+        size+=data.length
+        if(size>15*1024*1024)throw Error('Image attachment limit reached. Try smaller images.')
+        added.push(data)
+      }
+      if(root.current){attachImages(old=>[...old,...added]);focus()}
+    }catch(e){if(root.current)report(e)}
+    finally{loading.current=false}
   }
   function submit(input=value){
+    if(loading.current)return report(Error('Wait for the images to finish loading.'))
     const cmd=input.trim().split(/\s+/,1)[0].toLowerCase()
     if(!gate && cmd.startsWith('/')){
       const command=commands.get(cmd==='/q'?'/quit':cmd)
@@ -150,7 +187,7 @@ export function LiveDock({startedAt,help,retryTurn,reading,queue,queueDrafts,pen
   }
   function queueTab(e){
     if(e.key!=='Tab'||e.defaultPrevented||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.nativeEvent.isComposing)return
-    if(!run||asking||!text.trim()||text.trimStart().startsWith('/')||e.target!==root.current.querySelector('textarea:not([data-queued])'))return
+    if(!run||asking||!text.trim()||text.trimStart().startsWith('/')||e.target!==root.current.querySelector('textarea'))return
     e.preventDefault()
     enqueue()
   }
@@ -164,15 +201,23 @@ export function LiveDock({startedAt,help,retryTurn,reading,queue,queueDrafts,pen
   {help&&<Panel title="Commands" close={()=>showPanel(null)}>
     <CommandList entries={entries} reason={reason} run={cmd=>{showPanel(null);submit(cmd)}}/>
   </Panel>}
-  <div className="draft" ref={root} onKeyDown={queueTab} onPasteCapture={e=>{
-    const file=e.clipboardData.files[0]
-    if(file?.type==='image/png'){e.preventDefault();paste(file)}
-  }}>
+  <div className="draft" ref={root} onKeyDown={queueTab}
+    onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault()}}
+    onDrop={e=>{
+      if(!e.dataTransfer.files.length)return
+      e.preventDefault()
+      paste([...e.dataTransfer.files])
+    }}
+    onPasteCapture={e=>{
+      const images=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'))
+      if(images.length){e.preventDefault();paste(images)}
+    }}>
+    <input ref={picker} hidden multiple type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{
+      const files=[...e.target.files]
+      e.target.value=''
+      if(files.length)paste(files)
+    }}/>
     {!!limit && <small role={spent>=limit?'alert':'status'}>{spent>=limit && 'Budget reached - '}{spent.toLocaleString()} / {limit.toLocaleString()} tokens this session</small>}
-    {(error||failed)&&<div role="alert">{error||failed.error}
-      {failed&&!busy&&<Button size="sm" emphasis="minimal" onClick={retryTurn}>Retry failed turn</Button>}
-    </div>}
-    <InputQueue {...{pending,queue,queueDrafts,control,run,editingInput,editInput,runNext,draft}}/>
     <ComposerSuggestions items={gate?[]:entries.filter(([key])=>commands.has(key)).map(([value,description])=>({value,description}))}
       labels={{'/':'Commands'}} onValueChange={update} onQueue={run&&!asking?enqueue:undefined}>
       <Composer busy={!!run&&!asking} submitWhileBusy onStop={()=>control('cancel')} value={value} onValueChange={update} onSend={reviewing?enqueue:()=>submit()} maxRows={5} label="Message GEKTOR" bar="edge"
@@ -181,12 +226,13 @@ export function LiveDock({startedAt,help,retryTurn,reading,queue,queueDrafts,pen
     </ComposerSuggestions>
     <ComposerToolbar label="Message tools">
       <Button iconOnly size="sm" emphasis="minimal" disabled={!!gate} aria-label="Attach workspace file" title="Insert workspace file reference" onClick={pick}><Icon name="attachment"/></Button>
+      <Button iconOnly size="sm" emphasis="minimal" disabled={busy||!workspace} aria-label="Attach images" title="Attach images (PNG, JPEG, WebP)" onClick={()=>picker.current.click()}><Icon name="image"/></Button>
       <Button iconOnly size="sm" emphasis="minimal" disabled={!!gate} aria-label="Commands" title="Commands (/)" onClick={()=>submit("/help")}><Icon name="terminal"/></Button>
       <SessionInfo workspace={workspace} change={browse} active={busy} open={details} onOpenChange={show} live={{launch,usage,settings,setup,open:command=>{show(false);showPanel({command})},references:settings.references||[],reference:remove=>setup({reference:true,remove})}}/>
         {run && !asking && text.trim() && <Button className="queue-action" title="Next run (Tab or Ctrl+Enter)" aria-label="Queue" size="sm" emphasis="minimal" onClick={enqueue}><Icon name="list"/><span>Queue</span></Button>}
       <div className="run-controls">
-        {busy&&<Activity stage={progress||'Loading...'} completed={progress==='Reading'?reading?.done:undefined} total={reading?.total}
-        waiting={!!gate} startedAt={startedAt} onOpen={()=>showPanel({command:'activity'})}/>}
+        <Activity stage={busy?progress||'Starting':failed?'Failed':'Idle'} completed={progress==='Reading'?reading?.done:undefined} total={reading?.total}
+        waiting={!!gate} startedAt={startedAt} onOpen={()=>showPanel({command:'activity'})}/>
         <SegmentedControl size="sm" label="Action mode" disabled={locked||busy} value={plan?'plan':'act'}
           onValueChange={v=>{if(!locked&&!busy)setup({plan:v==='plan'})}} items={[{value:'plan',label:'Plan'},{value:'act',label:'Act'}]}/>
         <button className="steer" disabled={!workspace||savingSteer} aria-pressed={steer} onClick={()=>toggleSteer(!steer)} title="Steering can skip unstarted tools. It never grants permission."><span/>Steer</button>

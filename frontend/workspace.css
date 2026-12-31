@@ -105,7 +105,6 @@ header .header-actions:has(.action) {min-width:130px}
 .new {color:var(--ggarry-text-default);font-weight:500;flex:1;justify-content:flex-start}
 .archive {flex:1;min-height:0;overflow:auto;padding:10px 10px 16px}
 .sidebar .archive[data-gg-scroll] {margin-inline-end:0}
-.day {display:block;margin:10px 0 4px 26px;font-size:11px;font-weight:600}
 footer {padding:12px 18px;border-top:var(--rule);color:var(--ggarry-text-muted)}
 main:not([hidden]) {grid-column:2;grid-row:2;display:flex;flex-direction:column;overflow:auto;min-width:0;scroll-padding-bottom:132px}
 .draft {position:relative;container:composer gg-toolbar / inline-size}

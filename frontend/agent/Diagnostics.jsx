@@ -5,8 +5,9 @@ import {Action,Field,Facts} from './Panel'
 import {Timeline} from '@ggary/react'
 import {WorkspacePanel,Pick,GroupTitle} from './WorkspacePanel'
 
-const pages={run:'Run',activity:'Activity',usage:'Usage & limits',spend:'API spend',model:'Model',context:'Context',status:'Session',about:'About'}
-export function Diagnostics({kind:page,facts,events,stage,onSelect,close,children,subtitle}){
+const pages={run:'Run',usage:'Usage & limits',spend:'API spend',context:'Model & context',status:'Session'}
+export function Diagnostics({kind,facts,events,stage,onSelect,close,children,subtitle}){
+  const page=({activity:'run',model:'context',about:'status'})[kind]||kind
   const items=events.map((event,i)=>{
     const [timeLabel,...title]=event.split(' \u00b7 ')
     return {id:String(i),timeLabel,title:title.join(' '),tone:i===events.length-1 && stage ? (stage==='Review'?'warn':stage==='Failed'?'error':'running') : undefined}
@@ -14,17 +15,17 @@ export function Diagnostics({kind:page,facts,events,stage,onSelect,close,childre
   return <WorkspacePanel compact title="Run details" icon="clock" sections={Object.values(pages)} current={pages[page]} close={close}
     subtitle={subtitle} select={s=>onSelect(Object.keys(pages).find(k=>pages[k]===s))}>
     {page==='run'&&<Metrics rows={facts.run}/>}
-    {page==='activity'&&<>
+    {page==='run'&&<>
       <div className="diag-events"><GroupTitle>Recent events</GroupTitle>
         {items.length?<Timeline label="Run activity" items={items}/>:<small>No events yet</small>}
       </div>
     </>}
-    {page==='model'&&<Facts rows={facts.model}/>}
+    {page==='context'&&<Facts rows={facts.model}/>}
     {page==='context'&&<>
       <div className="diag-section"><GroupTitle hint="The latest prompt uses part of the window. The rest is available for the response.">Context window · tokens</GroupTitle><Facts rows={facts.context}/></div>
     </>}
     {page==='status'&&<Facts rows={facts.status}/>}
-    {page==='about'&&<Facts rows={facts.about}/>}
+    {page==='status'&&<details open={kind==='about'}><summary>About GEKTOR</summary><Facts rows={facts.about}/></details>}
     {children}
   </WorkspacePanel>
 }

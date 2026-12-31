@@ -5,7 +5,7 @@ import './workspace-panel.css'
 const sectionIcons={
   'Model connection':'cloud','Response settings':'settings','Identity and persona':'user',
   'Agent instructions':'file',Network:'globe',Workspace:'folder',Profiles:'users',
-  Run:'clock',Activity:'clock',Model:'cloud',Context:'chart',About:'chat','Usage & limits':'chart','API spend':'database',Session:'chat'
+  Run:'clock','Model & context':'cloud','Usage & limits':'chart','API spend':'database',Session:'chat'
 }
 
 export function GroupTitle({children,hint}){

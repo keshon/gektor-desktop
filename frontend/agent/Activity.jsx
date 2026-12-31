@@ -3,7 +3,7 @@ import {Spinner} from '@ggary/react'
 import './activity.css'
 
 const phases={
-  Review:'WAIT','Waiting for you':'WAIT',Starting:'WAIT',Running:'WAIT',
+  Idle:'IDLE',Review:'WAIT','Waiting for you':'WAIT',Starting:'WAIT',Running:'WORK',
   Thinking:'THINK',Reading:'READ','Running tools':'TOOLS',Generating:'STREAM',Writing:'STREAM',
   Retry:'RETRY',Reply:'REPLY',Compacting:'COMPACT',Stopping:'STOP',Failed:'ERROR'
 }
@@ -23,7 +23,7 @@ export function Activity({stage,completed,total,startedAt,onOpen,waiting=false})
   const label=[stage,progress&&completed.toLocaleString('en-US')+' / '+total.toLocaleString('en-US'),startedAt&&!waiting&&seconds+' s'].filter(Boolean).join(' · ')
   return <div className="activity-pill">
     <button type="button" className="activity-open" onClick={onOpen} aria-label={'Activity · '+label} title={label}>
-      <span className="activity-wave" aria-hidden="true"><Spinner variant="dots" size="sm"/></span>
+      <span className="activity-wave" aria-hidden="true">{stage==='Idle'||stage==='Failed'?<span className="idle-dot"/>:<Spinner variant="dots" size="sm"/>}</span>
       <span role="status">{phase}</span>
       {progress?<small>{Math.round(completed/total*100)}%</small>:startedAt&&!waiting?<small>{seconds}s</small>:null}
     </button>

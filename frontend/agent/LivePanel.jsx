@@ -117,7 +117,7 @@ export function LivePanel(props){
           status:p.Exited?(p.Stopped?'Stopped':p.Error?'Failed':'Exited'):p.PID?'Running':'Starting'
         }))
       }
-      if(['status','model','context','usage'].includes(k))return request('agent.status')
+      if(['status','about','model','context','usage'].includes(k))return request('agent.status')
     }
     warn('')
     read().then(v=>{if(!stale)set(v)}).catch(e=>{if(!stale)warn(e.message||String(e))})
@@ -136,23 +136,22 @@ export function LivePanel(props){
         'Duration (ms)':stats.ended?stats.ended-stats.started:stats.started&&<Elapsed started={stats.started}/>,
         [turn?.estimated?'Estimated tokens':'Tokens']:turn?turn.input+turn.output:undefined},
       model:{Model:launch.context_limit?launch.model:data?.model,Backend:data?.backend,Profile:data?.profile||'Default',
-        Transport:stats.transport,Streaming:data?.stream?.toString(),Vision:data?.vision_known?data.vision?.toString():undefined,
-        Window:launch.context_limit||data?.context_limit,'Response limit':data?.max_tokens},
+        Transport:stats.transport,Streaming:data?.stream?.toString(),Vision:data?.vision_known?data.vision?.toString():undefined},
       context:{Window:launch.context_limit||data?.context_limit,[report?.backend_estimated||!report&&!reading&&last?.estimated?'Estimated prompt':'Prompt']:prompt,Cached:cached,
         ...(reading?{'Prefill at last update':reading.done+' / '+reading.total}:{}),'Response limit':prefix?.max_output_tokens||data?.max_tokens},
       status:{Session:current?.id,Profile:data?.profile||'Default','Step limit':data?.max_steps===0?'Unlimited':data?.max_steps,Workspace:settings.workspace,Mode:settings.plan?'Plan':'Act',State:progress||stats.state},
       about:{Application:'GEKTOR Desktop',Transport:'stdio RPC','Frontend bundle':new URL(import.meta.url).pathname.split('/').pop()}
     }
-    return <Diagnostics kind={k} facts={facts} events={k==='activity'?rows.map(r=>(r.time||'')+' \u00b7 '+(r.name||r.role)):[]} stage={progress} onSelect={command=>showPanel({command})} close={close} subtitle={progress||stats.state}>
+    return <Diagnostics kind={k} facts={facts} events={['activity','run'].includes(k)?rows.map(r=>(r.time||'')+' \u00b7 '+(r.name||r.role)):[]} stage={progress} onSelect={command=>showPanel({command})} close={close} subtitle={progress||stats.state}>
       {alerts}
-      {k==='run'&&<Facts rows={{Result:stats.outcome||stats.state,Verification:stats.verification||undefined}}/>}
+      {['run','activity'].includes(k)&&<Facts rows={{Result:stats.outcome||stats.state,Verification:stats.verification||undefined}}/>}
       {['activity','run'].includes(k)&&<>
         {stats.request>0&&<Facts rows={{'Last request':stats.request,Attempt:stats.attempt,HTTP:stats.http||undefined,
           'Request (ms)':stats.duration,Outcome:stats.result}}/>}
         {stats.retry&&<Facts rows={{'Last automatic retry':stats.retry,'Delay (ms)':stats.delay}}/>}
         {props.failed&&<>{props.failed.error!==error&&<small>{props.failed.error}</small>}<Action disabled={busy} onClick={()=>{close();props.retryTurn()}}>Retry failed turn</Action></>}
       </>}
-      {k==='context'&&<>
+      {['model','context'].includes(k)&&<>
         {reading?.detail&&<small>{reading.detail}</small>}
         {prefix?.previous_request>0&&<div className="diag-section"><strong>Compared with request {prefix.previous_request}</strong>
           <Facts rows={{System:prefix.system_changed?'Changed':'Unchanged',Tools:prefix.tools_changed?'Changed':'Unchanged',

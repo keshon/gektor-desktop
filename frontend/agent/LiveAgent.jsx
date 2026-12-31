@@ -2,6 +2,8 @@ import React, {useEffect, useRef, useState} from 'react'
 import {readHistory,toolEvent,runStats,addUsage,emptyUsage,finishStep} from './events'
 import {LiveThread} from './LiveThread'
 import {LivePanel} from './LivePanel'
+import {InputQueue} from './InputQueue'
+import {Button} from '@ggary/react'
 import {LiveDock} from './LiveDock'
 
 import {Sidebar,EditSession} from '../Navigation'
@@ -259,7 +261,7 @@ export function LiveAgent({Workflows}) {
     if(!again){attachImages([]);attach([])}
     if(!id)drafts.current.delete(workspace)
     lock(true); warn(''); if(!again)draft(''); status('Starting'); branch(false)
-    if(!again)update(old=>[...old,{role:'user',text:task,time:clock()}])
+    if(!again)update(old=>[...old,{role:'user',text:task,time:clock(),images:payload.images}])
     try {
       const {session_id}=payload
       const result=await request(session_id?(payload.fork?'session.fork':'session.resume'):'run',{session_id,task:payload.resume?'':task,images:payload.resume?[]:payload.images})
@@ -333,7 +335,7 @@ export function LiveAgent({Workflows}) {
   const title=current?.title || rows[0]?.text || 'New session'
   const [details,showDetails]=useState(false)
   const retryTurn=()=>send({again:failed})
-  const composer=<LiveDock startedAt={run?stats.started:undefined} help={panel?.command==='help'} retryTurn={retryTurn} reading={stats.reading} {...{queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
+  const composer=<LiveDock startedAt={run?stats.started:undefined} help={panel?.command==='help'} retryTurn={retryTurn} reading={stats.reading} {...{queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
   return <>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">
@@ -343,7 +345,14 @@ export function LiveAgent({Workflows}) {
       {editing && <EditSession row={editing} close={()=>edit(null)} save={title=>changeSession(editing,{title})}
         remove={()=>changeSession(editing,{confirm:true})}/>}
       <LiveThread view={view} key={revision} {...{rows,title,workspace,composer,gate,control,busy,fork,branch,workflow}}
-        current={current} manage={manage} browse={()=>setup({browse:true})}/>
+        current={current} manage={manage} browse={()=>setup({browse:true})}>
+        <InputQueue {...{pending,queue,queueDrafts,control,run,editingInput,editInput,runNext,draft}}/>
+        {(error||failed)&&<div className="turn-error" role="alert">
+          <div>{error||failed.error}</div>
+          {failed&&!busy&&<Button size="sm" emphasis="minimal" onClick={retryTurn}>Retry failed turn</Button>}
+          {error&&error!==failed?.error&&<Button size="sm" emphasis="minimal" onClick={()=>warn('')}>Dismiss</Button>}
+        </div>}
+      </LiveThread>
     </div></div>
   </>
 }

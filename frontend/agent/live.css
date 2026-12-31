@@ -24,4 +24,18 @@
 .operator .file-review {display:flex;gap:8px;align-items:center;cursor:pointer}
 
 .queue-edit textarea { box-sizing:border-box; width:100%; min-height:4em; resize:vertical; color:inherit; font:inherit; background:var(--ggarry-bg-subtle); border:0; border-radius:8px; padding:8px }
-.queued button:disabled { opacity:.65; cursor:default }
+
+.archive .more-sessions {margin-inline-start:24px;color:var(--ggarry-text-muted)}
+.live .pending-turn,.live .queue-edit,.live .turn-error {margin-block-start:18px}
+.live .pending-turn .raw {color:var(--ggarry-text-muted)}
+.pending-actions {display:flex;justify-content:flex-end;align-items:center;gap:4px;padding-top:4px}
+.live .turn-error {padding:10px 14px;border-inline-start:2px solid currentColor;background:var(--ggarry-bg-subtle);border-radius:8px;font-size:13px}
+.turn-image {padding:0;background:none;border:0;cursor:zoom-in;max-width:100%}
+.full-image {width:100%;height:auto}
+.turn-image img {display:inline-block;max-width:min(100%,320px);max-height:210px;object-fit:contain;border-radius:10px;margin:6px 6px 0 0}
+.idle-dot {display:block;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.65}
+@container composer (max-width:470px){
+ .live .run-controls {margin-inline-start:auto}
+ .live .draft [data-part=toolbar] {flex-wrap:wrap;row-gap:5px}
+ .live .draft .session-trigger strong,.live .draft .queue-action span {display:none}
+}

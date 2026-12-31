@@ -1,9 +1,10 @@
 import React,{useState} from 'react'
+import {Turn,Button,Icon} from '@ggary/react'
 import {Action} from './Panel'
 
 export function InputQueue({pending,queue,queueDrafts,control,run,editingInput:edit,editInput,runNext,draft}){
   const [saving,lock]=useState(false)
-  if(edit){
+  function editor(){
     const live=!!edit.run
     const item=live&&edit.run===run&&pending.find(p=>p.id===edit.id)
     const stale=live&&(!item||item.received)
@@ -24,7 +25,7 @@ export function InputQueue({pending,queue,queueDrafts,control,run,editingInput:e
       editInput(null)
     }
     return <div className="queue-edit">
-      <textarea data-queued="" autoFocus aria-label="Queued message" disabled={saving} value={edit.text}
+      <textarea autoFocus aria-label="Queued message" disabled={saving} value={edit.text}
         onChange={e=>editInput({...edit,text:e.target.value})} onKeyDown={e=>{if(e.key==='Escape'&&!saving)editInput(null)}}/>
       <div className="op-actions">
         {stale&&<small>Already received or run ended.</small>}
@@ -35,14 +36,23 @@ export function InputQueue({pending,queue,queueDrafts,control,run,editingInput:e
       </div>
     </div>
   }
+  function message(item,label){
+    const live=!!item.run
+    if(edit&&edit.run===item.run&&edit.id===item.id)return <React.Fragment key="editing">{editor()}</React.Fragment>
+    return <div key={(live?'input':'task')+item.id} className="pending-turn">
+      <Turn from="user" who="You" time={label}>
+        <div className="raw">{item.text}</div>
+        {!edit&&<div className="pending-actions">
+          <Button size="sm" emphasis="minimal" onClick={()=>editInput(item)}><Icon name="edit"/>Edit</Button>
+          <Button size="sm" emphasis="minimal" onClick={()=>live?control('input.remove',{id:item.id}):queueDrafts(old=>old.filter((_,i)=>i!==item.id))}><Icon name="trash"/>Remove</Button>
+          {!live&&!run&&!item.id&&<Button size="sm" disabled={!runNext} onClick={runNext}>Run next</Button>}
+        </div>}
+      </Turn>
+    </div>
+  }
   return <>
-    {pending.length>0&&<div className="queued" data-gg-scroll="x">This run
-      {pending.map(item=><button key={item.id} disabled={item.received} title={item.text}
-        onClick={()=>editInput({run,id:item.id,text:item.text})}>{item.received?'Received - ':''}{item.text}</button>)}
-    </div>}
-    {queue.length>0&&<div className="queued" data-gg-scroll="x">Next runs
-      {queue.map((text,id)=><button key={id} title={text} onClick={()=>editInput({id,text})}>{text}</button>)}
-      {!run&&<button disabled={!runNext} onClick={runNext}>Run next</button>}
-    </div>}
+    {edit?.run&&(edit.run!==run||!pending.some(p=>!p.received&&p.id===edit.id))&&editor()}
+    {pending.filter(p=>!p.received).map(p=>message({...p,run},'Pending input'))}
+    {queue.map((text,id)=>message({text,id},'Queued '+(id+1)))}
   </>
 }
