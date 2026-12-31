@@ -1,4 +1,6 @@
 import React,{useEffect,useState} from 'react'
+import {Banner} from '@ggary/react'
+import {DisclosureLabel} from './DisclosureLabel'
 import {Launch} from './Launch'
 import {Panel} from './Panel'
 const {request}=window.gektor||{}
@@ -40,18 +42,22 @@ function edits(row,before,v){
 }
 export function LiveLaunch({panel,settings,busy,close,folders,changed}){
   const [capability,vision]=useState('Unknown')
-  const [data,set]=useState(null),[error,warn]=useState(''),[pending,lock]=useState(false)
+  const [data,set]=useState(null),[error,warn]=useState(null),[pending,lock]=useState(false)
   const profiles=data?.rows.map(r=>fields(r,data.network,data.providers))
+  const notice=error&&<Banner tone="error" live="alert" title={error.title} onDismiss={data?()=>warn(null):undefined}>
+    {error.detail&&<details><DisclosureLabel>Details</DisclosureLabel>{error.detail}</details>}
+  </Banner>
   async function browseModel(current){
+    warn(null)
     try{
       return await request('pickModel',{current})
-    }catch(e){warn(e.message||String(e))}
+    }catch(e){warn({title:'Could not open the model picker. Enter the path manually.',detail:e.message||String(e)})}
   }
   async function change(action,index,v,source){
     const row=data?.rows[index]
     const path=row?.Path||''
-    if(action==='save'&&row&&!row.Editable){warn('Duplicate this read-only profile under Profiles before saving.');return false}
-    lock(true);warn('')
+    if(action==='save'&&row&&!row.Editable){warn({title:'Duplicate this read-only profile under Profiles before saving.'});return false}
+    lock(true);warn(null)
     try{
       const from=row?index:source
       const patch=v?edits(data.rows[from],profiles[from],v):{}
@@ -63,15 +69,19 @@ export function LiveLaunch({panel,settings,busy,close,folders,changed}){
       set({...next,revision:(data?.revision||0)+1})
       if(action==='save'||action==='activate'){vision('Unknown');changed()}
       return true
-    }catch(e){warn(e.message||String(e));return false}
+    }catch(e){
+      const title=action==='list'?'Could not load profiles':'Could not '+action+' profile'
+      warn({title,detail:e.message||String(e)})
+      return false
+    }
     finally{lock(false)}
   }
   useEffect(()=>{
     change('list')
     if(settings.workspace)request('agent.status').then(s=>vision(s.vision?'Supported':s.vision_known?'Unsupported':'Unknown')).catch(()=>vision('Unknown'))
   },[])
-  if(!data)return <Panel title="Launch settings" close={close}>{error||'Loading...'}</Panel>
+  if(!data)return <Panel title="Launch settings" close={close}>{notice||'Loading...'}</Panel>
   return <Launch live browseModel={browseModel} initialSection={{about:'About',profile:'Profiles'}[panel.command]} readOnly={data.rows.map(r=>!r.Editable)} vision={capability} providers={data.providers} key={data.revision} profiles={profiles} active={data.active}
-    errorMessage={error} blocked={busy||pending} onSave={(i,v,source)=>change('save',i,v,source)} onRemove={i=>change('delete',i)}
+    notice={notice} blocked={busy||pending} onSave={(i,v,source)=>change('save',i,v,source)} onRemove={i=>change('delete',i)}
     onActivate={i=>change('activate',i)} workspace={settings.workspace} onWorkspace={folders} close={close}/>
 }

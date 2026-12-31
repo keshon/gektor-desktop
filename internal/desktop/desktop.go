@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -107,10 +108,24 @@ func (a *Agent) PickModel(current string) (string, error) {
 	dialog.SetTitle("Choose model file")
 	dialog.AddFilter("GGUF models", "*.gguf")
 	dialog.AddFilter("All files", "*.*")
-	if filepath.IsAbs(current) {
-		dialog.SetDirectory(filepath.Dir(current))
+	if dir := modelDirectory(current); dir != "" {
+		dialog.SetDirectory(dir)
 	}
 	return dialog.PromptForSingleSelection()
+}
+
+func modelDirectory(current string) string {
+	if !filepath.IsAbs(current) {
+		return ""
+	}
+	dir := filepath.Dir(current)
+	root := filepath.VolumeName(current) + string(filepath.Separator)
+	for _, path := range []string{dir, root} {
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			return path
+		}
+	}
+	return ""
 }
 
 // PickFile returns a workspace reference without loading file contents.

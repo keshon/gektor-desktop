@@ -1,4 +1,4 @@
-import {Select,Switch,Badge,Icon,Tooltip} from '@ggary/react'
+import {Select,Switch,Badge,Icon,Tooltip,Banner} from '@ggary/react'
 import {Pick,WorkspacePanel,GroupTitle,PathLabel} from './WorkspacePanel'
 import React,{useState} from 'react'
 import {Action,Field,Confirm,Facts} from './Panel'
@@ -20,7 +20,7 @@ function validate(d,profiles,selected){
     if(!v.trim()||!Number.isFinite(+v)||name!=='Presence penalty'&&+v<0||['Top P','Min P'].includes(name)&&+v>1||name==='Top K'&&!Number.isInteger(+v))return 'Invalid '+name
   }
 }
-export function Launch({initialSection='Model connection',readOnly,browseModel,vision,providers,live,errorMessage,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
+export function Launch({initialSection='Model connection',readOnly,browseModel,vision,providers,live,notice,profiles,active,blocked,onSave,onRemove,onActivate,workspace,onWorkspace,close}){
   const [selected,select]=useState(active)
   const [source,duplicateFrom]=useState(active)
   const [draft,set]=useState(profiles[active])
@@ -100,7 +100,7 @@ export function Launch({initialSection='Model connection',readOnly,browseModel,v
   const tools=<Select size="sm" label="Profile" fullWidth disabled={dirty} value={String(selected)}
     onValueChange={v=>pick(Number(v))} items={items}/>
   const footer=leaving?<Confirm message="Discard unsaved changes?" cancel={()=>leave(false)} accept={close} action="Discard & close"/>:<>
-    {errorMessage&&<small role="alert">{errorMessage}</small>}{error&&<small role="alert">{error}</small>}
+    {notice}{error&&<Banner tone="error" live="alert" title={error}/>}
     {blocked?<small>Settings are read-only while GEKTOR is busy.</small>:
       readOnly?.[selected]&&<small>Read-only profile. Duplicate it in Profiles to edit.</small>}
     <div className="op-actions">

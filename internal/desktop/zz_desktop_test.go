@@ -5,10 +5,25 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestModelDirectory(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.VolumeName(dir) + string(filepath.Separator)
+	for model, want := range map[string]string{
+		"provider/model":                            "",
+		filepath.Join(dir, "model.gguf"):            dir,
+		filepath.Join(dir, "deleted", "model.gguf"): root,
+	} {
+		if got := modelDirectory(model); got != want {
+			t.Errorf("modelDirectory(%q) = %q, want %q", model, got, want)
+		}
+	}
+}
 
 func TestPlanLock(t *testing.T) {
 	dir := t.TempDir()
