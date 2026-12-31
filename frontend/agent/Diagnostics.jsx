@@ -1,40 +1,46 @@
 import {DisclosureLabel} from './DisclosureLabel'
-import React,{useState} from 'react'
+import React,{useEffect,useState} from 'react'
 import {Action,Field,Facts} from './Panel'
 
 import {Timeline} from '@ggary/react'
 import {WorkspacePanel,Pick,GroupTitle} from './WorkspacePanel'
 
-const pages={activity:'Activity',usage:'Usage & limits',spend:'API spend',context:'Model & context',status:'Session'}
-export function Diagnostics({kind,facts,events,stage,onSelect,close,children,subtitle}){
-  const page=({run:'activity',model:'context',about:'status'})[kind]||kind
+const pages={run:'Run',activity:'Activity',usage:'Usage & limits',spend:'API spend',model:'Model',context:'Context',status:'Session',about:'About'}
+export function Diagnostics({kind:page,facts,events,stage,onSelect,close,children,subtitle}){
   const items=events.map((event,i)=>{
     const [timeLabel,...title]=event.split(' \u00b7 ')
     return {id:String(i),timeLabel,title:title.join(' '),tone:i===events.length-1 && stage ? (stage==='Review'?'warn':stage==='Failed'?'error':'running') : undefined}
   }).reverse()
   return <WorkspacePanel compact title="Run details" icon="clock" sections={Object.values(pages)} current={pages[page]} close={close}
     subtitle={subtitle} select={s=>onSelect(Object.keys(pages).find(k=>pages[k]===s))}>
+    {page==='run'&&<Metrics rows={facts.run}/>}
     {page==='activity'&&<>
-      <Metrics rows={Object.fromEntries(Object.entries(facts.run).filter(([key])=>key!=='State'))}/>
       <div className="diag-events"><GroupTitle>Recent events</GroupTitle>
         {items.length?<Timeline label="Run activity" items={items}/>:<small>No events yet</small>}
       </div>
     </>}
+    {page==='model'&&<Facts rows={facts.model}/>}
     {page==='context'&&<>
-      <Facts rows={facts.model}/>
       <div className="diag-section"><GroupTitle hint="The latest prompt uses part of the window. The rest is available for the response.">Context window · tokens</GroupTitle><Facts rows={facts.context}/></div>
     </>}
-    {page==='status'&&<>
-      <Facts rows={facts.status}/>
-      <div className="diag-section"><GroupTitle>About GEKTOR</GroupTitle><Facts rows={facts.about}/></div>
-    </>}
+    {page==='status'&&<Facts rows={facts.status}/>}
+    {page==='about'&&<Facts rows={facts.about}/>}
     {children}
   </WorkspacePanel>
 }
 
+export function Elapsed({started}){
+  const [now,tick]=useState(Date.now)
+  useEffect(()=>{
+    const timer=setInterval(()=>tick(Date.now()),1000)
+    return ()=>clearInterval(timer)
+  },[])
+  return Math.max(0,now-started).toLocaleString('en-US')
+}
+
 function Metrics({rows}){
   return <dl className="diag-metrics">{Object.entries(rows).map(([label,value])=>
-    <div key={label}><dt>{label}</dt><dd>{value?.toLocaleString('en-US')??'—'}</dd></div>)}</dl>
+    <div key={label}><dt>{label}</dt><dd>{typeof value==='number'?value.toLocaleString('en-US'):value??'—'}</dd></div>)}</dl>
 }
 
 export function Limits({usage,budget,steps,apply,blocked}){

@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react'
-import {readHistory,toolEvent,contextStats,finishStep} from './events'
+import {readHistory,toolEvent,runStats,finishStep} from './events'
 import {LiveThread} from './LiveThread'
 import {LivePanel} from './LivePanel'
 import {LiveDock} from './LiveDock'
@@ -67,10 +67,10 @@ export function LiveAgent({Workflows}) {
   }
   function reset(next='',messages=[],folder=workspace) {
     const key=id||workspace
-    if(key)drafts.current.set(key,{text:/^\/(new|delete|workspace|history|sessions)(\s|$)/.test(text)?'':text,images,files,queue,editingInput,limit,usage,failed})
+    if(key)drafts.current.set(key,{text:/^\/(new|delete|workspace|history|sessions)(\s|$)/.test(text)?'':text,images,files,queue,editingInput,limit,usage,failed,stats})
     const saved=drafts.current.get(next||folder)
     setAdvance(false);editInput(saved?.editingInput||null);queueDrafts(saved?.queue||[]);attach(saved?.files||[])
-    retry(saved?.failed);attachImages(saved?.images||[]);measure({state:'Idle'}); setLimit(saved?.limit||0); select(next); update(messages); draft(saved?.text||''); meter(saved?.usage||[]); branch(false); renew(n=>n+1)
+    retry(saved?.failed);attachImages(saved?.images||[]);measure(saved?.stats||{state:'Idle'}); setLimit(saved?.limit||0); select(next); update(messages); draft(saved?.text||''); meter(saved?.usage||[]); branch(false); renew(n=>n+1)
   }
   async function setup(options) {
     lock(true); warn('')
@@ -105,10 +105,10 @@ export function LiveAgent({Workflows}) {
     window.addEventListener('hashchange',route)
     const off=subscribe(e=>{
       switch(e.event) {
-        case 'run_start': activeSession.current=e.session_id; measure({started:Date.now(),state:'Running',calls:0,steps:0}); startRun(e.run_id); select(e.session_id); break
+        case 'run_start': activeSession.current=e.session_id; startRun(e.run_id); select(e.session_id); break
         case 'backend': backend({model:e.model?.split(/[\\/]/).pop() || 'GEKTOR',context_limit:e.context_limit}); break
-        case 'prompt_budget':case 'progress':
-          measure(s=>contextStats(s,e))
+        case 'outcome':case 'prompt_budget':case 'progress':
+          measure(s=>runStats(s,e))
           if(e.phase==='prefill')status('Reading')
           if(e.phase==='checkpoint')status('Compacting')
           if(e.retry_reason)status('Retry')
@@ -128,7 +128,7 @@ export function LiveAgent({Workflows}) {
           update(old=>append(old,e.event==='delta'?'assistant':'reasoning',e.text))
           break
         case 'step':
-          measure(old=>({...old,steps:old.steps+1,calls:old.calls+(e.tool_calls?.length||0)}))
+          measure(s=>runStats(s,e))
           update(old=>finishStep(old,e,clock()))
           if(e.tool_calls?.length) status('Running tools')
           break
@@ -196,7 +196,7 @@ export function LiveAgent({Workflows}) {
       if(version&&inputVersion.current===version)setPending(result.items)
       return true
     }
-    catch(e) { if(method==='respond')pendingReview.current=null; report(e); return false }
+    catch(e) { if(method==='respond')pendingReview.current=null; if(method==='cancel')stopping.current=false; report(e); return false }
   }
   const runNext=queue.length&&!busy&&!run&&!editingInput&&!text.trim()&&!images.length&&!fork&&id
     ?()=>{queueDrafts(queue.slice(1));send({queued:queue[0]})}
@@ -229,6 +229,8 @@ export function LiveAgent({Workflows}) {
     activeSession.current=null
     stopping.current=false
     const payload=again||{task,images:freshTask?[]:images,session_id:freshTask?'':id,fork}
+    measure({started:Date.now(),state:'Running',calls:0,steps:0,usageStart:usage.length})
+    if(again)update(old=>[...old,{role:'warning',event:'retry',name:'Retrying failed turn',text:again.error,time:clock()}])
     retry(null)
     if(!again){attachImages([]);attach([])}
     if(!id)drafts.current.delete(workspace)
@@ -248,11 +250,12 @@ export function LiveAgent({Workflows}) {
         return last?.role==='assistant'?old.with(index,answer):[...old,answer]
       })
     } catch(e) {
-      if(!String(e).includes('context canceled')){
+      const stopped=stopping.current||String(e).endsWith('context canceled')
+      if(!stopped){
         const saved=activeSession.current
-        retry(saved?{task,session_id:saved,resume:true}:payload)
+        retry({...(saved?{task,session_id:saved,resume:true}:payload),error:e.message||String(e)})
       }
-      measure(old=>({...old,state:'Interrupted',ended:Date.now()}))
+      measure(old=>({...old,state:stopped?'Stopped':'Failed',ended:Date.now()}))
       report(e)
       update(old=>old.map(r=>r.streaming?{...r,streaming:false}:r))
     } finally {
@@ -305,13 +308,14 @@ export function LiveAgent({Workflows}) {
   }
   const title=current?.title || rows[0]?.text || 'New session'
   const [details,showDetails]=useState(false)
-  const composer=<LiveDock reading={stats.reading} {...{queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
+  const retryTurn=()=>send({again:failed})
+  const composer=<LiveDock retryTurn={retryTurn} reading={stats.reading} {...{queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
   return <>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">
       <div className="desktop-nav" inert={busy}><Sidebar onSettings={()=>showPanel({command:'settings'})} workspace={workspace||''} sessions={sessions} title={id}
         choose={choose} manage={manage} createSession={createSession}/></div>
-      {panel && <LivePanel key={panel.command} changed={()=>backend({model:'GEKTOR'})} folders={()=>{showPanel(null);showDetails(true)}} {...{prepare,showPanel,limit,setLimit,sessions,choose,rows,current,panel,settings,setup,busy,launch,usage,stats,progress,error,compact}} close={()=>showPanel(null)}/>}
+      {panel && <LivePanel retryTurn={retryTurn} key={panel.command} changed={()=>backend({model:'GEKTOR'})} folders={()=>{showPanel(null);showDetails(true)}} {...{prepare,showPanel,limit,setLimit,sessions,choose,rows,current,panel,settings,setup,busy,launch,usage,stats,progress,error,failed,compact}} close={()=>showPanel(null)}/>}
       {editing && <EditSession row={editing} close={()=>edit(null)} save={title=>changeSession(editing,{title})}
         remove={()=>changeSession(editing,{confirm:true})}/>}
       <LiveThread view={view} key={revision} {...{rows,title,workspace,composer,gate,control,busy,fork,branch,workflow}}

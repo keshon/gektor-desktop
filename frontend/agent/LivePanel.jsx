@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react'
 import {Panel,Action,Confirm,Field,Facts} from './Panel'
 import {Memory} from './Memory'
-import {Diagnostics,Limits,Spend} from './Diagnostics'
+import {Diagnostics,Elapsed,Limits,Spend} from './Diagnostics'
 import {CommandList,SessionSearch} from './CommandPanel'
 import {Jobs,Servers} from './Connections'
 import {LiveLaunch} from './LiveLaunch'
@@ -117,7 +117,7 @@ export function LivePanel(props){
           status:p.Exited?(p.Stopped?'Stopped':p.Error?'Failed':'Exited'):p.PID?'Running':'Starting'
         }))
       }
-      if(diagnostics)return request('agent.status')
+      if(['status','model','context','usage'].includes(k))return request('agent.status')
     }
     warn('')
     read().then(v=>{if(!stale)set(v)}).catch(e=>{if(!stale)warn(e.message||String(e))})
@@ -125,22 +125,35 @@ export function LivePanel(props){
   },[k,settings,version])
   const alerts=(problem||error)&&<div role="alert">{problem||error}</div>
   if(diagnostics){
-    const last=usage.at(-1)
+    const turn=usage.slice(stats.usageStart??usage.length)
+    const last=turn.at(-1)
     const {report,reading,prefix}=stats
     const prompt=report?.backend_prompt_tokens??reading?.prompt??(!report?last?.prompt:undefined)
-    const cached=stats.cache??report?.cached_tokens??reading?.cached??(!report&&last?.cached>0?last.cached:undefined)
+    const cached=stats.cache??report?.cached_tokens??reading?.cached??(!report?last?.cached:undefined)
     const facts={
-      run:{Steps:stats.steps,Calls:stats.calls,'First token (ms)':stats.first&&stats.first-stats.started,'Duration (ms)':stats.ended&&stats.ended-stats.started},
-      model:{Model:launch.context_limit?launch.model:data?.model,Backend:data?.backend,Profile:data?.profile||'Default'},
+      run:{Steps:stats.steps,Calls:stats.calls,'Tools executed':stats.executed,Files:stats.files,
+        'First token (ms)':stats.first&&stats.first-stats.started,
+        'Duration (ms)':stats.ended?stats.ended-stats.started:stats.started&&<Elapsed started={stats.started}/>,
+        [turn.some(u=>u.estimated)?'Estimated tokens':'Tokens']:turn.length?turn.reduce((n,u)=>n+u.prompt+u.completion,0):undefined},
+      model:{Model:launch.context_limit?launch.model:data?.model,Backend:data?.backend,Profile:data?.profile||'Default',
+        Transport:stats.transport,Streaming:data?.stream?.toString(),Vision:data?.vision_known?data.vision?.toString():undefined,
+        Window:launch.context_limit||data?.context_limit,'Response limit':data?.max_tokens},
       context:{Window:launch.context_limit||data?.context_limit,[report?.backend_estimated||!report&&!reading&&last?.estimated?'Estimated prompt':'Prompt']:prompt,Cached:cached,
         ...(reading?{'Prefill at last update':reading.done+' / '+reading.total}:{}),'Response limit':prefix?.max_output_tokens||data?.max_tokens},
-      status:{Session:current?.id,Workspace:settings.workspace,Mode:settings.plan?'Plan':'Act',State:progress||stats.state},
-      about:{Application:'GEKTOR Desktop',Transport:'stdio RPC'}
+      status:{Session:current?.id,Profile:data?.profile||'Default','Step limit':data?.max_steps===0?'Unlimited':data?.max_steps,Workspace:settings.workspace,Mode:settings.plan?'Plan':'Act',State:progress||stats.state},
+      about:{Application:'GEKTOR Desktop',Transport:'stdio RPC','Frontend bundle':new URL(import.meta.url).pathname.split('/').pop()}
     }
     const totals=usage.reduce((s,u)=>({input:s.input+u.prompt,output:s.output+u.completion,cached:s.cached+u.cached}),{input:0,output:0,cached:0})
-    return <Diagnostics kind={k} facts={facts} events={rows.map(r=>(r.time||'')+' \u00b7 '+(r.name||r.role))} stage={progress} onSelect={command=>showPanel({command})} close={close} subtitle={progress||stats.state}>
+    return <Diagnostics kind={k} facts={facts} events={k==='activity'?rows.map(r=>(r.time||'')+' \u00b7 '+(r.name||r.role)):[]} stage={progress} onSelect={command=>showPanel({command})} close={close} subtitle={progress||stats.state}>
       {alerts}
-      {['model','context'].includes(k)&&<>
+      {k==='run'&&<Facts rows={{Result:stats.outcome||stats.state,Verification:stats.verification||undefined}}/>}
+      {['activity','run'].includes(k)&&<>
+        {stats.request>0&&<Facts rows={{'Last request':stats.request,Attempt:stats.attempt,HTTP:stats.http||undefined,
+          'Request (ms)':stats.duration,Outcome:stats.result}}/>}
+        {stats.retry&&<Facts rows={{'Last automatic retry':stats.retry,'Delay (ms)':stats.delay}}/>}
+        {props.failed&&<>{props.failed.error!==error&&<small>{props.failed.error}</small>}<Action disabled={busy} onClick={()=>{close();props.retryTurn()}}>Retry failed turn</Action></>}
+      </>}
+      {k==='context'&&<>
         {reading?.detail&&<small>{reading.detail}</small>}
         {prefix?.previous_request>0&&<div className="diag-section"><strong>Compared with request {prefix.previous_request}</strong>
           <Facts rows={{System:prefix.system_changed?'Changed':'Unchanged',Tools:prefix.tools_changed?'Changed':'Unchanged',

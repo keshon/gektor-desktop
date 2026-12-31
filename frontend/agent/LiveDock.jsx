@@ -6,7 +6,7 @@ import {Attachment,Button,Composer,ComposerSuggestions,ComposerToolbar,Icon,Segm
 import {InputQueue} from './InputQueue'
 import {SessionInfo} from './SessionInfo'
 
-export function LiveDock({reading,queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
+export function LiveDock({retryTurn,reading,queue,queueDrafts,pending,editingInput,editInput,runNext,files,attach,images,attachImages,prepare,failed,setView,details,show,settings,setup,usage,launch,run,busy,error,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}) {
   const {workspace='',plan,locked}=settings
   const root=useRef(null)
   const asking=gate?.kind==='ask_user'
@@ -41,7 +41,7 @@ export function LiveDock({reading,queue,queueDrafts,pending,editingInput,editInp
       .map(command=>['/'+command,arg=>showPanel({command,arg})]),
     ...['usage','spend','spend-sync'].map(name=>['/'+name,()=>showPanel({command:name==='spend-sync'?'spend':name})]),
     ['/quit',()=>showPanel({command:'quit'})],
-    ['/retry',()=>failed&&!busy?send({again:failed}):report(new Error('No failed turn to retry'))],
+    ['/retry',()=>failed&&!busy?retryTurn():report(new Error('No failed turn to retry'))],
     ['/paste-image',()=>paste()],
     ['/detach',n=>Number.isInteger(+n)&&images[n-1]?attachImages(images.filter((_,i)=>i!==+n-1)):report(new Error('Use /detach N'))],
     ['/settings',()=>showPanel({command:'settings'})],
@@ -161,7 +161,9 @@ export function LiveDock({reading,queue,queueDrafts,pending,editingInput,editInp
     if(file?.type==='image/png'){e.preventDefault();paste(file)}
   }}>
     {!!limit && <small role={spent>=limit?'alert':'status'}>{spent>=limit && 'Budget reached - '}{spent.toLocaleString()} / {limit.toLocaleString()} tokens this session</small>}
-    {error && <div role="alert">{error}</div>}
+    {(error||failed)&&<div role="alert">{error||failed.error}
+      {failed&&!busy&&<Button size="sm" emphasis="minimal" onClick={retryTurn}>Retry failed turn</Button>}
+    </div>}
     <InputQueue {...{pending,queue,queueDrafts,control,run,editingInput,editInput,runNext,draft}}/>
     <ComposerSuggestions items={gate?[]:entries.filter(([key])=>commands.has(key)).map(([value,description])=>({value,description}))}
       labels={{'/':'Commands'}} onValueChange={update} onQueue={run&&!asking?enqueue:undefined}>

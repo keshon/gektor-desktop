@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readHistory,toolEvent,verdict,prefill,finishStep,contextStats} from './events.js'
+import {readHistory,toolEvent,verdict,prefill,finishStep,contextStats,runStats} from './events.js'
 
 test('only the final result supplies a verdict, even when call IDs repeat',()=>{
   const past={role:'tool',call:'a',text:'old'}
@@ -87,4 +87,18 @@ test('rejected arguments and orphan results remain separate',async()=>{
 test('a stalled continuation stops recovery instead of repeating a fragment',async()=>{
   const read=async()=>({total:1,rows:[{id:1,role:'user',text:'a',next_offset:1,offset:1}]})
   await assert.rejects(readHistory(read,'s'),/History changed/)
+})
+
+test('run counters distinguish planned calls from executed tools and unique files',()=>{
+  let s=runStats({steps:0,calls:0},{event:'step',tool_calls:[{},{}]})
+  assert.equal(s.files,undefined)
+  s=runStats(s,{event:'outcome',outcome:'completed',tools_executed:1,files:['a','','a']})
+  assert.deepEqual([s.steps,s.calls,s.executed,s.files],[1,2,1,1])
+  assert.equal(runStats(s,{event:'outcome',files:null}).files,0)
+})
+
+test('request diagnostics keep retry cause and distinguish known zero cache',()=>{
+  const s=runStats({},{event:'progress',retry_reason:'busy',retry_delay_ms:120})
+  const done=runStats(s,{event:'progress',phase:'request_done',request:1,attempt:2,cache_known:true,cached:0,duration_ms:50})
+  assert.deepEqual([done.retry,done.delay,done.attempt,done.cache,done.duration],['busy',120,2,0,50])
 })

@@ -70,6 +70,20 @@ export function finishStep(rows,e,time){
   return next
 }
 
+export function runStats(s,e){
+  switch(e.event){
+    case 'step':
+      return {...s,steps:s.steps+1,calls:s.calls+(e.tool_calls?.length||0)}
+    case 'outcome':
+      return {...s,outcome:e.outcome,executed:e.tools_executed,files:new Set(e.files?.filter(Boolean)).size,verification:e.verification}
+    case 'progress':
+      if(e.phase==='request_done')return {...contextStats(s,e),request:e.request,attempt:e.attempt,
+        transport:e.transport,http:e.http_status,duration:e.duration_ms,result:e.outcome}
+      if(e.retry_reason)return {...s,retry:e.retry_reason,delay:e.retry_delay_ms}
+  }
+  return contextStats(s,e)
+}
+
 export function contextStats(s,e){
   if(e.event==='prompt_budget'){
     if(s.report?.request===e.report.request)return {...s,report:e.report}

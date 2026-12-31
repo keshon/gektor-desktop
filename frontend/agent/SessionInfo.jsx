@@ -79,7 +79,7 @@ export function SessionInfo({workspace,change,refs,grant,active,open,onOpenChang
         <i key={i} style={{'--fill':Math.min(1,Math.max(0,40*share-i))*100+'%'}}/>
       )}</div>
       <small>{last.estimated && '≈'}{number(last.prompt)} of {number(launch.context_limit)} tokens in the latest prompt</small>
-      <div className="usage-heading"><strong>Run usage</strong><strong>{approx}{number(input+output)} tokens</strong></div>
+      <div className="usage-heading"><strong>{live?'Session usage':'Run usage'}</strong><strong>{approx}{number(input+output)} tokens</strong></div>
       <div className="breakdown" aria-hidden="true">
         <i style={{flex:input-cached}}/><i style={{flex:cached}}/><i style={{flex:output}}/>
       </div>
