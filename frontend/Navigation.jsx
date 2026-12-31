@@ -1,4 +1,4 @@
-import {Menu, NavSection, NavRow, Input, Button} from '@ggary/react'
+import {toast, Menu, NavSection, NavRow, Input, Button} from '@ggary/react'
 import React, {useState} from 'react'
 import {Icon, Popover} from '@ggary/react'
 import {projects, history} from './agent/History'
@@ -152,14 +152,33 @@ export function Timeline({decision,jump,calls,compact,sent,events}) {
   </Popover>
 }
 
+export function copyActions(row){
+  return row?.path?[
+    {type:'separator'},
+    {value:'copy-id',label:'Copy session ID'},
+    {value:'copy-path',label:'Copy session path'}
+  ]:[]
+}
+
 export function Manage({row,manage,actions,allowFork}){
+  async function select(action){
+    if(action!=='copy-id'&&action!=='copy-path')return manage({...row,action,deleting:action==='delete'})
+    const id=action==='copy-id'
+    try{
+      await navigator.clipboard.writeText(id?row.path.split(/[\\/]/).at(-1):row.path)
+      toast({title:id?'Session ID copied':'Session path copied',duration:1800})
+    }catch{
+      toast({title:'Could not copy to clipboard',tone:'error'})
+    }
+  }
   return <Menu label="Session actions" items={actions ?? [
     {value:'rename',label:'Rename'},
     ...(allowFork?[{value:'fork',label:'Fork session'}]:[]),
     {value:'pin',label:row.pinned?'Unpin':'Pin'},
+    ...copyActions(row),
     {type:'separator'},
     {value:'delete',label:'Delete',destructive:true}
-  ]} onSelect={action=>manage({...row,action,deleting:action==='delete'})}
+  ]} onSelect={select}
     trigger={props=><Button {...props} iconOnly size="sm" emphasis="minimal" className="manage" aria-label={'Manage '+row.title} title="Session actions">
       <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
         {[3,8,13].map(x=><circle key={x} cx={x} cy="8" r="1.25"/>)}

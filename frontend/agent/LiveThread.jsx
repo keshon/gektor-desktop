@@ -4,7 +4,7 @@ import {verdict} from './events'
 import {Panel} from './Panel'
 import {Review} from './Review'
 import {Badge,Button,Icon,Stack,StepGroup,Thinking,Thread,Turn,revealThreadTarget,trackHorizontalScroll} from '@ggary/react'
-import {Status,ViewMenu,Timeline,Manage} from '../Navigation'
+import {Status,ViewMenu,Timeline,Manage,copyActions} from '../Navigation'
 import {Inspector} from './Inspector'
 import {Tool} from './History'
 import {Answer,UserTurn} from './Answer'
@@ -162,6 +162,7 @@ export function LiveThread({view,setView,rows,title,workspace,browse,composer,ch
           {value:'pin',label:current.pinned?'Unpin':'Pin',disabled:busy},
           {value:'fork',label:fork?'Cancel fork':'Fork session',disabled:busy}]:[]),
         {value:'folder',label:'Switch workspace',disabled:busy},
+        ...copyActions(current),
         ...(current?[{type:'separator'},{value:'delete',label:'Delete',destructive:true,disabled:busy}]:[])
       ]} manage={row=>{
         if(busy)return

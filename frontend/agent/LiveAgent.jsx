@@ -3,7 +3,7 @@ import {readHistory,toolEvent,runStats,addUsage,emptyUsage,finishStep} from './e
 import {LiveThread} from './LiveThread'
 import {LivePanel} from './LivePanel'
 import {InputQueue} from './InputQueue'
-import {Button} from '@ggary/react'
+import {Button,Toaster} from '@ggary/react'
 import {LiveDock} from './LiveDock'
 
 import {Sidebar,EditSession} from '../Navigation'
@@ -66,7 +66,7 @@ export function LiveAgent({Workflows}) {
   }
   async function refresh() {
     const saved=await request('library')
-    list((saved||[]).map(s=>({id:s.session_id,pinned:!!s.pinned,title:s.title||s.session_id,workspace:s.workspace,profile:s.launch_profile||'',day:new Date(s.updated).toLocaleDateString()})))
+    list((saved||[]).map(s=>({id:s.session_id,path:s.session_path,pinned:!!s.pinned,title:s.title||s.session_id,workspace:s.workspace,profile:s.launch_profile||'',day:new Date(s.updated).toLocaleDateString()})))
   }
   function sessionState(){
     return {text,images,files,queue,editingInput,limit,usage,failed,stats}
@@ -337,6 +337,7 @@ export function LiveAgent({Workflows}) {
   const retryTurn=()=>send({again:failed})
   const composer=<LiveDock startedAt={run?stats.started:undefined} help={panel?.command==='help'} retryTurn={retryTurn} reading={stats.reading} {...{queue,queueDrafts,files,attach,images,attachImages,prepare,failed,setView}} details={details} show={showDetails} {...{settings,setup,usage,launch,run,busy,progress,control,gate,reply,answer,text,draft,send,fork,steer,toggleSteer,savingSteer,report,createSession,current,manage,branch,showPanel,limit,setLimit}}/>
   return <>
+    <Toaster/>
     {workflow && <React.Suspense fallback="Loading…"><Workflows/><button className="preview-tag" onClick={()=>location.hash='agent'}>Workflow preview · Return to Agent</button></React.Suspense>}
     <div hidden={workflow}><div className="shell live">
       <div className="desktop-nav" inert={busy}><Sidebar onSettings={()=>showPanel({command:'settings'})} workspace={workspace||''} sessions={sessions} title={id}
