@@ -80,6 +80,7 @@ const markdown = {
     a:({children,href})=><span title={href}>{children}</span>
   }
 }
+const streamingMarkdown={...markdown,optimizeForStreaming:true}
 
 function Response({view,parts,older,density,selected,inspect}) {
   const blocks=[]
@@ -91,7 +92,7 @@ function Response({view,parts,older,density,selected,inspect}) {
     } else if(part.role==='review'){
       blocks.push(<div key={part.id} id={part.id}><Review gate={part.gate} decision={part.decision}/></div>)
     } else if(part.role==='assistant') {
-      blocks.push(<div key={part.id} id={part.id}><Answer>{part.streaming?<div className="raw">{part.text}</div>:<Markdown options={markdown}>{part.text}</Markdown>}</Answer></div>)
+      blocks.push(<div key={part.id} id={part.id}><Answer><Markdown options={part.streaming?streamingMarkdown:markdown}>{part.text}</Markdown></Answer></div>)
     } else {
       if(!Array.isArray(blocks.at(-1))) blocks.push([])
       blocks.at(-1).push(part)
