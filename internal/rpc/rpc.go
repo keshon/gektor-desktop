@@ -2,6 +2,7 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,9 +14,11 @@ import (
 )
 
 type Client struct {
-	cmd   *exec.Cmd
-	input io.WriteCloser
-	done  chan struct{}
+	cmd    *exec.Cmd
+	input  io.WriteCloser
+	done   chan struct{}
+	out    chan request
+	writer sync.WaitGroup
 
 	// mu guards request IDs, replies and terminal failure.
 	mu      sync.Mutex
@@ -57,11 +60,43 @@ func Start(binary, workspace string, flags []string, emit func(json.RawMessage))
 		done:    make(chan struct{}),
 		pending: make(map[uint64]chan reply),
 	}
+	c.startWriter()
 	go c.read(output, stderr, emit)
 	return c, nil
 }
 
+type request struct {
+	ID     uint64          `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params,omitempty"`
+}
+
+// A stalled stdin must not block timed probes or prevent shutdown.
+func (c *Client) startWriter() {
+	c.out = make(chan request)
+	c.writer.Go(func() {
+		encoder := json.NewEncoder(c.input)
+		for {
+			select {
+			case q := <-c.out:
+				if err := encoder.Encode(q); err != nil {
+					c.resolve(q.ID, reply{err: fmt.Errorf("send %s: %w", q.Method, err)})
+				}
+			case <-c.done:
+				return
+			}
+		}
+	})
+}
+
+func IsRun(method string) bool {
+	return method == "run" || method == "session.resume" || method == "session.fork"
+}
+
 func (c *Client) Call(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	ch := make(chan reply, 1)
 	c.mu.Lock()
 	if failure := c.failure; failure != nil {
@@ -79,14 +114,16 @@ func (c *Client) Call(ctx context.Context, method string, params json.RawMessage
 		c.mu.Unlock()
 	}()
 
-	request := struct {
-		ID     uint64          `json:"id"`
-		Method string          `json:"method"`
-		Params json.RawMessage `json:"params,omitempty"`
-	}{ID: id, Method: method, Params: params}
-	err := json.NewEncoder(c.input).Encode(request)
-	if err != nil {
-		return nil, fmt.Errorf("send %s: %w", method, err)
+	select {
+	case c.out <- request{ID: id, Method: method, Params: bytes.Clone(params)}:
+		// Once admitted, a turn ends only on reply or disconnect. Stop uses cancel.
+		if IsRun(method) {
+			ctx = context.WithoutCancel(ctx)
+		}
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-c.done:
+		return nil, errors.New("GEKTOR disconnected")
 	}
 
 	select {
@@ -123,7 +160,8 @@ func (c *Client) read(output io.Reader, stderr *tail, emit func(json.RawMessage)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.failure = fmt.Errorf("GEKTOR disconnected: %w", err)
-	for _, ch := range c.pending {
+	for id, ch := range c.pending {
+		delete(c.pending, id)
 		ch <- reply{err: c.failure}
 	}
 }
@@ -153,6 +191,11 @@ func (c *Client) dispatch(line json.RawMessage, emit func(json.RawMessage)) erro
 	if message.Error != nil {
 		r.err = errors.New(message.Error.Message)
 	}
+	c.resolve(id, r)
+	return nil
+}
+
+func (c *Client) resolve(id uint64, r reply) {
 	c.mu.Lock()
 	ch := c.pending[id]
 	delete(c.pending, id)
@@ -160,7 +203,6 @@ func (c *Client) dispatch(line json.RawMessage, emit func(json.RawMessage)) erro
 	if ch != nil {
 		ch <- r
 	}
-	return nil
 }
 
 func (c *Client) Exited() bool {
@@ -174,14 +216,11 @@ func (c *Client) Exited() bool {
 
 // Close signals EOF and waits for the reader to reap the process.
 func (c *Client) Close() {
+	kill := time.AfterFunc(3*time.Second, func() { c.cmd.Process.Kill() })
+	defer kill.Stop()
 	c.input.Close()
-	const grace = 3 * time.Second
-	select {
-	case <-c.done:
-	case <-time.After(grace):
-		c.cmd.Process.Kill()
-		<-c.done
-	}
+	<-c.done
+	c.writer.Wait()
 }
 
 type tail []byte

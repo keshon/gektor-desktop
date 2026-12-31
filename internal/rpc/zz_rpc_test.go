@@ -3,6 +3,8 @@ package rpc
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -26,6 +28,33 @@ func TestSessionRequests(t *testing.T) {
 	if _, err = os.Stat(binary); os.IsNotExist(err) {
 		t.Skip("run build.cmd check to build GEKTOR")
 	}
+
+	t.Run("profile validation", func(t *testing.T) {
+		file := filepath.Join(home, "startup.json")
+		validate := func(startup string) error {
+			params, err := json.Marshal(map[string]string{"action": "validate", "path": file})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = Profiles(t.Context(), binary, startup, params)
+			return err
+		}
+		if err := os.WriteFile(file, []byte(`{"version":1,"name":"Test","provider":{"kind":"llama","model":"Alpha","url":"http://127.0.0.1:19721"},"generation":{"max_tokens":1024}}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := validate(""); err == nil {
+			t.Fatal("trusted arbitrary file")
+		}
+		if err := validate(file); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("{"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := validate(file); err == nil {
+			t.Fatal("accepted malformed profile")
+		}
+	})
 
 	flags := []string{"-plan", "-backend", "http://127.0.0.1:1"}
 	client, err := Start(binary, home, flags, func(json.RawMessage) {})
@@ -71,5 +100,62 @@ func TestGateDoesNotConsumeReply(t *testing.T) {
 	err = c.dispatch(json.RawMessage(`{"id":1,"result":true}`), emit)
 	if err != nil || len(ch) != 1 {
 		t.Fatal("missing reply", err)
+	}
+}
+
+func TestCanceledBeforeSend(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	c := Client{pending: make(map[uint64]chan reply), input: os.Stdout}
+	_, err := c.Call(ctx, "process.list", nil)
+	if !errors.Is(err, context.Canceled) || c.next != 0 {
+		t.Fatal("sent a canceled request", err, c.next)
+	}
+}
+
+func TestRunWaitsForFinalReply(t *testing.T) {
+	r, w := io.Pipe()
+	defer w.Close()
+	c := Client{pending: make(map[uint64]chan reply), input: w, done: make(chan struct{})}
+	c.startWriter()
+	defer func() { r.Close(); close(c.done); c.writer.Wait() }()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Call(ctx, "session.resume", nil)
+		done <- err
+	}()
+	var req struct{ ID int }
+	if err := json.NewDecoder(r).Decode(&req); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		t.Fatal("released active run", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if err := c.dispatch(json.RawMessage(`{"id":1,"result":true}`), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBlockedWriteDeadline(t *testing.T) {
+	r, w := io.Pipe()
+	defer w.Close()
+	c := Client{pending: make(map[uint64]chan reply), input: w, done: make(chan struct{})}
+	c.startWriter()
+	defer func() { r.Close(); close(c.done); c.writer.Wait() }()
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	guard := time.AfterFunc(time.Second, func() { r.Close() })
+	defer guard.Stop()
+	_, err := c.Call(ctx, "process.list", nil)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
 	}
 }

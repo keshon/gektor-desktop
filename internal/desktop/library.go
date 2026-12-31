@@ -53,7 +53,7 @@ func (a *Agent) SelectSession(ctx context.Context, id string) (Settings, error) 
 		defer a.mu.Unlock()
 		if row.Profile != "" {
 			// Trust only managed profiles and the explicit startup path.
-			params, _ := json.Marshal(map[string]string{"action": "activate", "path": row.Profile})
+			params, _ := json.Marshal(map[string]string{"action": "validate", "path": row.Profile})
 			if _, err := rpc.Profiles(ctx, a.binary, a.startup, params); err != nil {
 				return Settings{}, err
 			}
@@ -64,19 +64,8 @@ func (a *Agent) SelectSession(ctx context.Context, id string) (Settings, error) 
 }
 
 func (a *Agent) selectLaunch(workspace, profile string) (Settings, error) {
-	if a.closed || a.busy {
-		return Settings{}, errors.New("finish the active run first")
-	}
-	if workspace != a.settings.Workspace || profile != a.settings.SessionProfile {
-		if err := a.checkProcesses(); err != nil {
-			return Settings{}, err
-		}
-		a.disconnect()
-		if workspace != a.settings.Workspace && a.settings.Workspace != "" {
-			a.settings.References = nil
-		}
-		a.settings.Workspace = workspace
-		a.settings.SessionProfile = profile
-	}
-	return a.settings, nil
+	next := a.settings
+	next.Workspace = workspace
+	next.SessionProfile = profile
+	return a.applySettings(next)
 }

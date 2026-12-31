@@ -50,3 +50,23 @@ func TestSessionProfileScopedToConversation(t *testing.T) {
 		}
 	}
 }
+
+func TestApplySettings(t *testing.T) {
+	a := Agent{settings: Settings{References: []string{"ref"}}}
+	first, err := a.selectLaunch("first", "profile")
+	if err != nil || len(first.References) != 1 {
+		t.Fatal(first, err)
+	}
+	zero, err := a.SetStepLimit(0)
+	if err != nil || zero.MaxSteps == nil || *zero.MaxSteps != 0 {
+		t.Fatal(zero, err)
+	}
+	again, err := a.SetStepLimit(0)
+	if err != nil || again.MaxSteps != zero.MaxSteps {
+		t.Fatal("replaced equal settings", err)
+	}
+	next, err := a.selectLaunch("second", "other")
+	if err != nil || len(next.References) != 0 || next.SessionProfile != "other" {
+		t.Fatal(next, err)
+	}
+}

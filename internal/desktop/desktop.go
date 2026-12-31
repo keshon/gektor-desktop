@@ -153,12 +153,9 @@ func (a *Agent) Reference(remove, initial string) (Settings, error) {
 	} else {
 		refs = slices.DeleteFunc(refs, func(path string) bool { return path == remove })
 	}
-	if err := a.checkProcesses(); err != nil {
-		return Settings{}, err
-	}
-	a.disconnect()
-	a.settings.References = refs
-	return a.settings, nil
+	next := a.settings
+	next.References = refs
+	return a.applySettings(next)
 }
 
 func (a *Agent) SetStepLimit(steps int) (Settings, error) {
@@ -167,15 +164,9 @@ func (a *Agent) SetStepLimit(steps int) (Settings, error) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.busy || a.closed {
-		return Settings{}, errors.New("finish the active run first")
-	}
-	if err := a.checkProcesses(); err != nil {
-		return Settings{}, err
-	}
-	a.disconnect()
-	a.settings.MaxSteps = &steps
-	return a.settings, nil
+	next := a.settings
+	next.MaxSteps = &steps
+	return a.applySettings(next)
 }
 
 func (a *Agent) Configure(browse bool, plan, review *bool) (Settings, error) {
@@ -204,30 +195,48 @@ func (a *Agent) Configure(browse bool, plan, review *bool) (Settings, error) {
 		next.Review = *review
 	}
 	if next.Workspace != a.settings.Workspace && a.settings.Workspace != "" {
-		next.References = nil
 		next.SessionProfile = ""
 	}
-	if next.Workspace != a.settings.Workspace || next.Plan != a.settings.Plan || next.Review != a.settings.Review {
-		if err := a.checkProcesses(); err != nil {
-			return Settings{}, err
-		}
-		a.disconnect()
-		a.settings = next
+	return a.applySettings(next)
+}
+
+// Caller holds mu. A nil step limit inherits the profile, zero means unlimited.
+func (a *Agent) applySettings(next Settings) (Settings, error) {
+	if a.closed || a.busy {
+		return Settings{}, errors.New("finish the active run first")
 	}
+	old := a.settings
+	if old.Workspace != "" && next.Workspace != old.Workspace {
+		next.References = nil
+	}
+	sameSteps := old.MaxSteps == next.MaxSteps || old.MaxSteps != nil && next.MaxSteps != nil && *old.MaxSteps == *next.MaxSteps
+	sameLaunch := old.Workspace == next.Workspace && old.SessionProfile == next.SessionProfile
+	sameMode := old.Plan == next.Plan && old.Review == next.Review
+	if sameSteps && sameLaunch && sameMode && slices.Equal(old.References, next.References) {
+		return old, nil
+	}
+	if err := a.checkProcesses(); err != nil {
+		return Settings{}, err
+	}
+	a.disconnect()
+	a.settings = next
 	return next, nil
 }
 
 func (a *Agent) Request(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
-	running := false
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	running := rpc.IsRun(method)
 	switch method {
 	case "profiles":
 		return a.launchChange(ctx, params)
-	case "run", "session.resume", "session.fork":
-		running = true
-	case "tools.preferences", "mcp.manage", "spend.manage", "process.list", "process.inspect", "process.stop", "permission.list", "permission.check", "agent.status", "tools.list", "memory.list", "memory.manage", "input.list", "input.edit", "input.remove":
-	case "session.compact", "session.list", "session.open", "session.rename", "session.pin", "session.delete", "respond", "cancel", "input.submit", "input.steering":
+	case "tools.preferences", "mcp.manage", "spend.manage", "process.list", "process.inspect", "process.stop", "permission.list", "permission.check", "agent.status", "tools.list", "memory.manage", "input.list", "input.edit", "input.remove":
+	case "session.compact", "session.open", "session.rename", "session.pin", "session.delete", "respond", "cancel", "input.submit", "input.steering":
 	default:
-		return nil, fmt.Errorf("unsupported method %q", method)
+		if !running {
+			return nil, fmt.Errorf("unsupported method %q", method)
+		}
 	}
 
 	client, err := a.acquire(running)
