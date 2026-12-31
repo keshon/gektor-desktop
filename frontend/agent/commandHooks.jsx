@@ -1,3 +1,4 @@
+import {memoryText as unquote} from './memoryText'
 import React,{useState} from 'react'
 import {CommandPanel,PreviewContext,syntax,usage} from './CommandPanel'
 import {Activity} from './Activity'
@@ -74,7 +75,6 @@ export function useCommands({root,text,update,setNotice,notice,editCurrent,mode,
     const clear=()=>{if(!view)update('');setNotice('')}
     switch(key){
       case 'memory':{
-        const unquote=s=>s.replace(/^"([\s\S]*)"$/,'$1').trim()
         if(arg.startsWith('save ')){
           const request=arg.slice(5).trim()
           const literal=/^--literal(\s|$)/.test(request)

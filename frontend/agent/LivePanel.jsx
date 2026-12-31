@@ -8,26 +8,32 @@ import {LiveLaunch} from './LiveLaunch'
 import {Rules,Catalog} from './Operator'
 
 const {request}=window.gektor||{}
-function LiveServers({busy}){
-  const [rows,set]=useState([]),[pending,lock]=useState(''),[error,warn]=useState('')
+async function inspectProcess(job){
+  const {process,output}=await request('process.inspect',{id:job.id})
+  if(process.Started!==job.started)throw Error('Process changed. Refresh the list.')
+  return output
+}
+
+function LiveServers({arg}){
+  const [rows,set]=useState(null),[pending,lock]=useState(''),[error,warn]=useState('')
   async function manage(q){
-    lock(q.id||'MCP');warn('')
+    lock(q.id||q.server?.id||'MCP');warn('')
     try{
       const data=await request('mcp.manage',{...q,confirm:!!q.action})
-      set((data||[]).map(s=>({...s,name:s.id,command:s.command?.[0],args:s.command?.slice(1),tools:s.tool_names||[]})))
+      set((data||[]).map(s=>({...s,name:s.id,command:s.command?.length?JSON.stringify(s.command):undefined,tools:s.tool_names||[]})))
       return true
     }catch(e){warn(e.message||String(e));return false}
     finally{lock('')}
   }
   useEffect(()=>{manage({})},[])
-  function change(next){
-    const row=rows.find(s=>!next.includes(s))
-    const after=next.find(s=>s.id===row.id)
-    if(!after)return manage({action:'delete',id:row.id})
-    if(row.enabled===after.enabled)return manage({action:'disconnect',id:row.id})
-    return manage({action:'configure',server:{id:row.id,enabled:after.enabled,on_load:!!row.on_load}})
-  }
-  return <Servers {...{manage,rows,change,pending,error}} blocked={busy} connect={s=>manage({action:'connect',id:s.id})}/>
+  if(!rows)return <small>{error||'Loading servers...'}</small>
+  const [action,id,extra]=arg.split(/\s+/)
+  const server=rows.find(s=>s.id===id)
+  const simple=['','list','add','import','import-json'].includes(action)
+  if(extra||(simple?id:!['details','edit','delete','enable','disable','connect','reconnect','disconnect'].includes(action)))
+    return <small role="alert">Use /mcp list, add, import, import-json or details, edit, delete, enable, disable, connect, reconnect, disconnect followed by a server ID.</small>
+  if(!simple&&!server)return <small role="alert">Unknown server. Use /mcp list to check IDs.</small>
+  return <Servers {...{action,server,manage,rows,pending,error}} connect={s=>manage({action:'connect',id:s.id})}/>
 }
 
 function ApiSpend({busy}){
@@ -70,7 +76,7 @@ function Programs({busy}){
 }
 
 function FactsEditor({arg,busy,settings,prepare}){
-  const [query,setQuery]=useState(arg.replace(/^search(?: |$)/,''))
+  const [query,setQuery]=useState(arg)
   const [data,set]=useState({entries:[]})
   const [error,warn]=useState('')
   const [pending,lock]=useState(false)
@@ -106,10 +112,9 @@ export function LivePanel(props){
       if(k==='tools')return request('tools.list')
       if(k==='processes'){
         const jobs=await request('process.list')
-        return Promise.all((jobs||[]).map(async p=>{
-          const {output}=await request('process.inspect',{id:p.ID})
-          return {id:p.ID,name:p.Command||p.ID,started:p.Started,output,running:!p.Exited&&!!p.PID,
-            status:p.Exited?(p.Stopped?'Stopped':p.Error?'Failed':'Exited'):p.PID?'Running':'Starting'}
+        return (jobs||[]).map(p=>({
+          id:p.ID,name:p.Command||p.ID,started:p.Started,running:!p.Exited&&!!p.PID,
+          status:p.Exited?(p.Stopped?'Stopped':p.Error?'Failed':'Exited'):p.PID?'Running':'Starting'
         }))
       }
       if(diagnostics)return request('agent.status')
@@ -160,11 +165,11 @@ export function LivePanel(props){
     {k==='compact'&&<Confirm message="Compact context and retain the original messages in the archive?" action="Compact" cancel={close} accept={props.compact}/>}
     {k==='permissions'&&data&&<Rules key={String(settings.review)} rules={data} {...{settings,setup,busy}}/>}
     {k==='tools'&&data&&<><Programs busy={busy}/><Catalog rows={data} initial={arg}/></>}
-    {k==='mcp'&&(busy?<small>Finish the active turn before managing servers.</small>:<LiveServers busy={busy}/>)}{k==='help'&&<CommandList run={cmd=>{close();panel.execute(cmd)}} reason={panel.reason}/>}
+    {k==='mcp'&&(busy?<small>Finish the active turn before managing servers.</small>:<LiveServers arg={arg}/>)}{k==='help'&&<CommandList entries={panel.entries} run={cmd=>{close();panel.execute(cmd)}} reason={panel.reason}/>}
     {['sessions','history'].includes(k)&&<SessionSearch rows={sessions} initial={arg} choose={id=>{close();choose(id)}} search={query=>request('search',{query})}/>}
     {k==='memory'&&<FactsEditor {...{arg,busy,settings}} prepare={v=>{close();props.prepare(v)}}/>}
     {k==='quit'&&<Confirm message="Close Desktop and stop active work and managed processes?" action="Quit" cancel={close} accept={()=>request('quit').catch(e=>warn(String(e)))}/>}
-    {k==='processes'&&<><Action onClick={()=>refresh(v=>v+1)}>Refresh</Action>{data&&<Jobs jobs={data} stop={async id=>{
+    {k==='processes'&&<><Action onClick={()=>refresh(v=>v+1)}>Refresh</Action>{data&&<Jobs jobs={data} inspect={inspectProcess} stop={async id=>{
       try{await request('process.stop',{id,started:data.find(p=>p.id===id).started,confirm:true});refresh(v=>v+1)}
       catch(e){warn(String(e))}
     }}/> }</>}

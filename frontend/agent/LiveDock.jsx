@@ -1,3 +1,5 @@
+import catalog from './commands.json'
+import {memoryText} from './memoryText'
 import {Activity} from './Activity'
 import React,{useEffect,useRef,useState} from 'react'
 import {Attachment,Button,Composer,ComposerSuggestions,ComposerToolbar,Icon,SegmentedControl} from '@ggary/react'
@@ -23,50 +25,55 @@ export function LiveDock({reading,queue,queueDrafts,pending,editingInput,editInp
     return ()=>field.removeEventListener('quote',quote)
   },[gate,update,workspace])
   const browse=()=>setup({browse:true})
-  const commands=[
-    ['/help','Browse commands',()=>showPanel({command:'help',reason:name=>name==='/retry'&&(!failed||busy)?'No failed turn':commands.some(([key])=>key===name)?'':'Unavailable now',execute:cmd=>submit(cmd)})],
-    ['/theme','Switch light or dark mode',arg=>{
+  const entries=[...catalog,
+    ['/inspector','Inspect tool calls'],['/workspace','Switch workspace'],
+    ['/pin',current?.pinned?'Unpin session':'Pin session'],['/fork','Branch on the next message']
+  ]
+  const commands=new Map([
+    ['/help',()=>showPanel({command:'help',entries,reason:name=>name==='/retry'&&(!failed||busy)?'No failed turn':commands.has(name)?'':'Unavailable now',execute:cmd=>submit(cmd)})],
+    ['/theme',arg=>{
       if(arg && !['light','dark'].includes(arg))return report(new Error('Use /theme light or /theme dark'))
       const root=document.documentElement
       root.dataset.mode=arg || (root.dataset.mode==='dark'?'light':'dark')
       localStorage.setItem('agent-theme',root.dataset.mode)
     }],
-    ...Object.entries({processes:'Inspect and stop background processes',permissions:'Inspect and check permission rules',tools:'Browse available toolsets',mcp:'Manage MCP servers',memory:'Search memory',status:'Inspect this launch',model:'Show model and context limits',context:'Inspect context usage',profile:'Show active profile',activity:'Run activity',run:'Run statistics',about:'About GEKTOR Desktop'}).map(([command,description])=>['/'+command,description,arg=>showPanel({command,arg})]),
-    ...['usage','spend','spend-sync'].map(name=>['/'+name,'Usage and limits',()=>showPanel({command:name==='spend-sync'?'spend':name})]),
-    ['/quit','Quit Desktop',()=>showPanel({command:'quit'})],
-    ['/retry','Retry failed turn',()=>failed&&!busy?send({again:failed}):report(new Error('No failed turn to retry'))],
-    ['/paste-image','Paste clipboard image',()=>paste()],
-    ['/detach','Remove image by number',n=>Number.isInteger(+n)&&images[n-1]?attachImages(images.filter((_,i)=>i!==+n-1)):report(new Error('Use /detach N'))],
-    ['/settings','Workspace and review settings',()=>showPanel({command:'settings'})],
-    ['/budget','Token usage warning or off',arg=>{
+    ...['processes','permissions','tools','mcp','memory','status','model','context','profile','activity','run','about']
+      .map(command=>['/'+command,arg=>showPanel({command,arg})]),
+    ...['usage','spend','spend-sync'].map(name=>['/'+name,()=>showPanel({command:name==='spend-sync'?'spend':name})]),
+    ['/quit',()=>showPanel({command:'quit'})],
+    ['/retry',()=>failed&&!busy?send({again:failed}):report(new Error('No failed turn to retry'))],
+    ['/paste-image',()=>paste()],
+    ['/detach',n=>Number.isInteger(+n)&&images[n-1]?attachImages(images.filter((_,i)=>i!==+n-1)):report(new Error('Use /detach N'))],
+    ['/settings',()=>showPanel({command:'settings'})],
+    ['/budget',arg=>{
       if(arg!=='off' && (!/^\d+$/.test(arg)||Number(arg)<1))return report(new Error('Use /budget <tokens> or /budget off'))
       setLimit(Number(arg)||0)
     }],
-    ...['details','sys','labels'].map(k=>['/'+k,'Change thread display',()=>setView(v=>({...v,[k]:k==='details'?(v.details+1)%3:!v[k]}))]),
-    ['/inspector','Inspect tool calls',()=>document.querySelector('.live button[aria-label="Tool inspector"]').click()],
-    ['/latest','Jump to the latest message',()=>{const thread=document.querySelector('.live [data-gg-thread]');thread.scrollTop=thread.scrollHeight}],
-    ['/steering','Steering on or off',arg=>toggleSteer(arg==='on')],
+    ...['details','sys','labels'].map(k=>['/'+k,()=>setView(v=>({...v,[k]:k==='details'?(v.details+1)%3:!v[k]}))]),
+    ['/inspector',()=>document.querySelector('.live button[aria-label="Tool inspector"]').click()],
+    ['/latest',()=>{const thread=document.querySelector('.live [data-gg-thread]');thread.scrollTop=thread.scrollHeight}],
+    ['/steering',arg=>toggleSteer(arg==='on')],
     ...(!busy?[
-      ...['sessions','history'].map(command=>['/'+command,'Search saved sessions',arg=>showPanel({command,arg})]),
-      ['/workflows','Open the workflow preview',()=>location.hash='workflows'],
-      ['/new','New session',createSession],
-      ['/max-steps','Set the step limit (0 for unlimited)',async arg=>{
+      ...['sessions','history'].map(command=>['/'+command,arg=>showPanel({command,arg})]),
+      ['/workflows',()=>location.hash='workflows'],
+      ['/new',createSession],
+      ['/max-steps',async arg=>{
         if(!/^\d+$/.test(arg)||!Number.isSafeInteger(Number(arg)))return report(new Error('Use /max-steps N'))
         await setup({steps:Number(arg)})
       }],
-      ['/workspace','Switch workspace',browse],
-      ['/reference','Manage read-only folders',arg=>arg?setup({reference:true,add:arg.replace(/^"|"$/g,'')}):show(true)],
-      ...(!locked?[['/mode','Switch between plan and act',arg=>setup({plan:arg?arg==='plan':!plan})]]:[]),
+      ['/workspace',browse],
+      ['/reference',arg=>arg?setup({reference:true,add:arg.replace(/^"|"$/g,'')}):show(true)],
+      ...(!locked?[['/mode',arg=>setup({plan:arg?arg==='plan':!plan})]]:[]),
       ...(current?[
-        ['/compact','Compact active context',()=>showPanel({command:'compact'})],
-        ['/rename','Rename this session',name=>manage({...current,action:'rename',name})],
-        ['/pin',current.pinned?'Unpin session':'Pin session',()=>manage({...current,action:'pin'})],
-        ['/delete','Delete this session',()=>manage({...current,action:'delete'})],
-        ['/fork','Branch on the next message',()=>branch(true)]
+        ['/compact',()=>showPanel({command:'compact'})],
+        ['/rename',name=>manage({...current,action:'rename',name})],
+        ['/pin',()=>manage({...current,action:'pin'})],
+        ['/delete',()=>manage({...current,action:'delete'})],
+        ['/fork',()=>branch(true)]
       ]:[])
     ]:[]),
-    ...(run?[['/stop','Stop the current run',()=>control('cancel')]]:[])
-  ]
+    ...(run?[['/stop',()=>control('cancel')]]:[])
+  ])
   async function paste(file){
     try{
       if(busy||!workspace)throw Error('Choose a workspace and finish the turn before attaching images')
@@ -84,9 +91,9 @@ export function LiveDock({reading,queue,queueDrafts,pending,editingInput,editInp
     }catch(e){report(e)}
   }
   function submit(input=value){
-    const [cmd]=input.trim().split(/\s+/)
+    const cmd=input.trim().split(/\s+/,1)[0].toLowerCase()
     if(!gate && cmd.startsWith('/')){
-      const command=commands.find(([name])=>name===cmd)
+      const command=commands.get(cmd==='/q'?'/quit':cmd)
       const arg=input.trim().slice(cmd.length).trim()
       if(!command)return report(new Error('Unavailable command. Use /help to browse commands.'))
       if(cmd==='/mode' && arg && !['plan','act'].includes(arg))return report(new Error('Use /mode plan or /mode act'))
@@ -98,16 +105,24 @@ export function LiveDock({reading,queue,queueDrafts,pending,editingInput,editInp
         draft(cmd+' ');return
       }
       if(cmd==='/memory'){
-        if(/^save\s+--literal\s+/.test(arg)||arg==='undo'){
-          const action=arg==='undo'?'undo':'save'
-          window.gektor.request('memory.manage',{action,text:arg.replace(/^save\s+--literal\s+/,''),confirm:true})
+        const save=/^save(?:\s+|$)/.test(arg)
+        const request=arg.slice(4).trim()
+        const literal=save&&/^--literal(?:\s+|$)/.test(request)
+        const text=memoryText(literal?request.slice(9):request)
+        if(save&&!text.trim()){draft(old=>old||input);return report(Error('Enter a memory to save'))}
+        if(literal||arg==='undo'){
+          window.gektor.request('memory.manage',{action:literal?'save':'undo',text:literal?text:undefined,confirm:true})
             .then(()=>showPanel({command:'memory'})).catch(e=>{draft(old=>old||input);report(e)})
           return
         }
-        if(arg==='save'||arg==='save --literal'){draft(input);return report(Error('Enter a memory to save'))}
-        if(/^save\s+/.test(arg))return prepare(arg.slice(5).trim())
+        if(save)return prepare(text)
+        if(arg&&!/^search(?:\s|$)/.test(arg)){
+          draft(old=>old||input)
+          return report(Error('Use /memory search <query>, /memory save <request>, or /memory undo'))
+        }
+        return command(memoryText(arg.slice(6)))
       }
-      command[2](arg)
+      command(arg)
       return
     }
     if(!workspace)return browse()
@@ -148,7 +163,7 @@ export function LiveDock({reading,queue,queueDrafts,pending,editingInput,editInp
     {!!limit && <small role={spent>=limit?'alert':'status'}>{spent>=limit && 'Budget reached - '}{spent.toLocaleString()} / {limit.toLocaleString()} tokens this session</small>}
     {error && <div role="alert">{error}</div>}
     <InputQueue {...{pending,queue,queueDrafts,control,run,editingInput,editInput,runNext,draft}}/>
-    <ComposerSuggestions items={gate?[]:commands.map(([value,description])=>({value,description}))}
+    <ComposerSuggestions items={gate?[]:entries.filter(([key])=>commands.has(key)).map(([value,description])=>({value,description}))}
       labels={{'/':'Commands'}} onValueChange={update} onQueue={run&&!asking?enqueue:undefined}>
       <Composer busy={!!run&&!asking} submitWhileBusy onStop={()=>control('cancel')} value={value} onValueChange={update} onSend={reviewing?enqueue:()=>submit()} maxRows={5} label="Message GEKTOR" bar="edge"
         attachments={attachments.length||images.length?[...images.map((src,i)=><Attachment key={i} preview={src} name={"Image "+(i+1)} removeLabel="Remove image" onRemove={()=>attachImages(images.filter((_,j)=>j!==i))}/>),...attachments.map(token=><Attachment key={token} name={token.slice(1).replaceAll('"','')} removeLabel={'Remove '+token} onRemove={()=>draft(text.replace(token,'').trimStart())}/>)]:undefined}
